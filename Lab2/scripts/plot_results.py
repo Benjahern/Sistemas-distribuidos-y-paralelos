@@ -3,14 +3,14 @@
 Rol 5 (Calidad, CI y Visualización): Generador de figuras obligatorias del Laboratorio 2.
 Nunca ejecuta ni reemplaza la convolución ni el operador de Sobel; solo lee los archivos
 `.dat` generados por el binario en C++/CUDA y produce:
-  1. `sobel_panel.png`: Panel con Imagen Original, Blur (s=3), G_x, G_y y Magnitud G.
-  2. `performance_plots.png`: Gráficos de Speedup S vs tamaño, Kernel-only vs End-to-End,
-     Geometría de bloque 2D, Ley de Amdahl (S_pred vs S_medido) y Mapa/Histograma de error CPU-GPU.
-
-Nota de coordinación con Rol 4:
-La generación de `benchmark_results.dat` y `block_study.dat` está a cargo del Rol 4 (`Benchmark`).
-Cuando dichas tablas están presentes en el directorio `--input`, este script genera todos los
-subgráficos de rendimiento automáticamente.
+  1. `sobel_panel.png`: Panel con Imagen Original, Blur (s=3), G_x, G_y, Magnitud G y Mapa de Error CPU-GPU.
+  2. `performance_plots.png`: Panel 2x3 con:
+     - Speedup S vs tamaño (por pipeline y variante, Kernel-only y End-to-End).
+     - Mejora de memoria compartida R = T_naive / T_shared vs tamaño (Sección 7.3).
+     - Tiempo Kernel-only vs End-to-End en el mayor tamaño medido (peso de transferencias H2D/D2H).
+     - Tiempo frente a la geometría de bloque 2D {(16,16), (16,32), (32,16), (32,32)} (block_study.dat).
+     - Ley de Amdahl: S_pred frente a S End-to-End medido.
+     - Histograma / distribución del error absoluto CPU-GPU (cpu_gpu_error.dat).
 """
 
 import argparse
@@ -23,8 +23,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-PIPELINES = {0: "Blur s=3", 1: "Blur s=5/7", 2: "Sobel (Gx, Gy, G)"}
+PIPELINES = {0: "Blur s=3", 1: "Blur s=5", 2: "Sobel (Gx, Gy, G)"}
 VARIANTS = {0: "Naive (Global)", 1: "Shared (Tile+Halo)"}
+PIPE_COLORS = {0: "#1f77b4", 1: "#2ca02c", 2: "#d62728"}
 
 
 def read_image_dat(path: Path) -> np.ndarray:
@@ -56,11 +57,6 @@ def plot_sobel_panel(directory: Path) -> Path:
     """
     Genera la figura `sobel_panel.png` (Sección 10.1, ítem 5 + ítem 6 de mapa de error si existe)
     a partir de los archivos `panel_*.dat` exportados por `Visualizer::exportSobelPanelData`.
-    Entrada:
-      - directory: Carpeta donde residen `panel_original.dat`, `panel_blur_s3.dat`,
-        `panel_gx.dat`, `panel_gy.dat`, `panel_mag.dat` (y opcionalmente `cpu_gpu_error.dat`).
-    Salida:
-      - Ruta al archivo `sobel_panel.png` generado.
     """
     orig = read_image_dat(directory / "panel_original.dat")
     blur = read_image_dat(directory / "panel_blur_s3.dat")
@@ -124,119 +120,218 @@ def plot_sobel_panel(directory: Path) -> Path:
 
 def plot_performance(directory: Path) -> Path:
     """
-    Genera `performance_plots.png` con los gráficos de rendimiento de la Sección 10.1:
-      1. Speedup S vs tamaño de imagen (naive vs shared; kernel-only vs end-to-end).
-      2. Tiempo kernel-only vs end-to-end en tamaño grande (peso de transferencias H2D/D2H).
-      3. Tiempo frente a la geometría del bloque 2D {(16,16), (16,32), (32,16), (32,32)}.
-      4. Ley de Amdahl: S_pred frente a S end-to-end medido.
-      5. Histograma / distribución del error absoluto CPU-GPU (`cpu_gpu_error.dat`).
-
-    Formato esperado de `benchmark_results.dat` (producido por Rol 4):
-      Columnas:
-      0: size (N)
-      1: pipeline (0=blur3, 1=blur5/7, 2=sobel)
-      2: variant (0=naive, 1=shared)
-      3: t_cpu_mean, 4: t_cpu_std
-      5: t_konly_mean, 6: t_konly_std
-      7: t_e2e_mean, 8: t_e2e_std
-      9: s_konly, 10: sigma_s_konly
-      11: s_e2e, 12: sigma_s_e2e
-      13: f_serial, 14: s_amdahl
-
-    Formato esperado de `block_study.dat` (producido por Rol 4):
-      Columnas:
-      0: size (N), 1: variant (0/1), 2: bx, 3: by, 4: t_konly_mean, 5: t_konly_std
+    Genera `performance_plots.png` con los 6 subgráficos de análisis de rendimiento (Sección 7 y 10.1):
+      1. Speedup S vs tamaño de imagen (naive vs shared; kernel-only vs end-to-end; pipelines medidos).
+      2. Mejora de memoria compartida R = T_naive / T_shared vs tamaño de imagen (para cada pipeline).
+      3. Tiempo kernel-only vs end-to-end en el mayor tamaño medido (peso de transferencias H2D/D2H).
+      4. Tiempo frente a la geometría del bloque 2D {(16,16), (16,32), (32,16), (32,32)}.
+      5. Ley de Amdahl: S_pred frente a S end-to-end medido.
+      6. Histograma / distribución del error absoluto CPU-GPU (`cpu_gpu_error.dat`).
     """
     bench_file = directory / "benchmark_results.dat"
     block_file = directory / "block_study.dat"
     err_file = directory / "cpu_gpu_error.dat"
 
-    fig, axes = plt.subplots(2, 2, figsize=(15, 11), constrained_layout=True)
-    ax_speedup, ax_transfers, ax_blocks, ax_amdahl = axes.flat
+    fig, axes = plt.subplots(2, 3, figsize=(19, 11), constrained_layout=True)
+    ax_speedup, ax_ratio, ax_transfers, ax_blocks, ax_amdahl, ax_error = axes.flat
 
     if bench_file.is_file():
         bench = np.loadtxt(bench_file, comments="#", ndmin=2)
-        # 1. Speedup vs Tamaño (para pipeline principal presente)
-        pipe_id = int(bench[0, 1])
-        sub = bench[bench[:, 1] == pipe_id]
-        for variant in np.unique(sub[:, 2]).astype(int):
-            vdata = sub[sub[:, 2] == variant]
-            vdata = vdata[np.argsort(vdata[:, 0])]
-            vname = VARIANTS.get(variant, f"Var {variant}")
-            ax_speedup.errorbar(
-                vdata[:, 0], vdata[:, 9], yerr=vdata[:, 10],
-                fmt="o-", capsize=3, label=f"{vname} (Kernel-only)"
-            )
-            ax_speedup.errorbar(
-                vdata[:, 0], vdata[:, 11], yerr=vdata[:, 12],
-                fmt="s--", capsize=3, label=f"{vname} (End-to-End)"
-            )
-        ax_speedup.set_title(f"1. Speedup $S$ vs Tamaño ({PIPELINES.get(pipe_id, 'Pipeline')})")
-        ax_speedup.set_xlabel("Lado de imagen $N$ ($N \\times N$)")
-        ax_speedup.set_ylabel("Speedup $S = T_{CPU} / T_{GPU}$")
-        ax_speedup.grid(True, alpha=0.3)
-        ax_speedup.legend(fontsize=8)
+        unique_pipes = np.unique(bench[:, 1]).astype(int)
 
-        # 2. Tiempo Kernel-only vs End-to-End en el mayor tamaño medido
-        max_n = np.max(sub[:, 0])
-        large = sub[sub[:, 0] == max_n]
+        # ---------------------------------------------------------------------
+        # 1. Speedup S vs Tamaño (Kernel-only y End-to-End, Naive vs Shared)
+        # ---------------------------------------------------------------------
+        for pid in unique_pipes:
+            psub = bench[bench[:, 1] == pid]
+            pname = PIPELINES.get(pid, f"Pipe {pid}")
+            pcolor = PIPE_COLORS.get(pid, None)
+            for variant in np.unique(psub[:, 2]).astype(int):
+                vdata = psub[psub[:, 2] == variant]
+                vdata = vdata[np.argsort(vdata[:, 0])]
+                vshort = "Shared" if variant == 1 else "Naive"
+                ls_k = "-" if variant == 1 else "--"
+                marker_k = "o" if variant == 1 else "^"
+
+                # Si hay múltiples pipelines, graficar Shared y Naive claramente etiquetados
+                ax_speedup.errorbar(
+                    vdata[:, 0], vdata[:, 9], yerr=vdata[:, 10],
+                    fmt=f"{marker_k}{ls_k}", color=pcolor, capsize=3,
+                    alpha=0.95 if variant == 1 else 0.65,
+                    label=f"{pname} - {vshort} (Kernel)"
+                )
+                if len(unique_pipes) == 1 or variant == 1:
+                    ax_speedup.errorbar(
+                        vdata[:, 0], vdata[:, 11], yerr=vdata[:, 12],
+                        fmt="s:", color=pcolor, capsize=3, alpha=0.8,
+                        label=f"{pname} - {vshort} (E2E)"
+                    )
+
+        ax_speedup.set_title("1. Speedup $S = T_{CPU}/T_{GPU}$ vs Tamaño")
+        ax_speedup.set_xlabel("Lado de imagen $N$ ($N \\times N$)")
+        ax_speedup.set_ylabel("Speedup $S$")
+        ax_speedup.grid(True, alpha=0.3)
+        ax_speedup.legend(fontsize=7, ncol=1)
+
+        # ---------------------------------------------------------------------
+        # 2. Mejora Shared vs Naive: R = T_naive / T_shared (Sección 7.3)
+        # ---------------------------------------------------------------------
+        has_ratio = False
+        for pid in unique_pipes:
+            psub = bench[bench[:, 1] == pid]
+            naive_rows = psub[psub[:, 2] == 0]
+            shared_rows = psub[psub[:, 2] == 1]
+            if len(naive_rows) > 0 and len(shared_rows) > 0:
+                naive_rows = naive_rows[np.argsort(naive_rows[:, 0])]
+                shared_rows = shared_rows[np.argsort(shared_rows[:, 0])]
+                common_sizes, idx_n, idx_s = np.intersect1d(
+                    naive_rows[:, 0], shared_rows[:, 0], return_indices=True
+                )
+                if len(common_sizes) > 0:
+                    has_ratio = True
+                    r_konly = naive_rows[idx_n, 5] / np.maximum(shared_rows[idx_s, 5], 1e-12)
+                    r_e2e = naive_rows[idx_n, 7] / np.maximum(shared_rows[idx_s, 7], 1e-12)
+                    pname = PIPELINES.get(pid, f"Pipe {pid}")
+                    pcolor = PIPE_COLORS.get(pid, None)
+                    ax_ratio.plot(
+                        common_sizes, r_konly, "o-", color=pcolor,
+                        label=f"{pname} (Kernel-only)"
+                    )
+                    ax_ratio.plot(
+                        common_sizes, r_e2e, "s--", color=pcolor, alpha=0.7,
+                        label=f"{pname} (End-to-End)"
+                    )
+        ax_ratio.axhline(1.0, color="gray", linestyle=":", linewidth=1.2)
+        ax_ratio.set_title("2. Mejora Memoria Compartida $R = T_{naive} / T_{shared}$")
+        ax_ratio.set_xlabel("Lado de imagen $N$ ($N \\times N$)")
+        ax_ratio.set_ylabel("Factor de mejora $R$")
+        ax_ratio.grid(True, alpha=0.3)
+        if has_ratio:
+            ax_ratio.legend(fontsize=7)
+
+        # ---------------------------------------------------------------------
+        # 3. Tiempo Kernel-only vs End-to-End en el mayor tamaño N
+        # ---------------------------------------------------------------------
+        max_n = np.max(bench[:, 0])
+        large = bench[bench[:, 0] == max_n]
+        labels_tr = [
+            f"{PIPELINES.get(int(r[1]), f'P{int(r[1])}')}\n({'Shared' if int(r[2]) == 1 else 'Naive'})"
+            for r in large
+        ]
         x_pos = np.arange(len(large))
-        width = 0.35
+        width = 0.36
         ax_transfers.bar(
             x_pos - width / 2, large[:, 5], width, yerr=large[:, 6],
-            capsize=4, label="Kernel-only (sin H2D/D2H)"
+            capsize=3, label="Kernel-only (sin H2D/D2H)", color="#1f77b4"
         )
         ax_transfers.bar(
             x_pos + width / 2, large[:, 7], width, yerr=large[:, 8],
-            capsize=4, label="End-to-End (con H2D + D2H)"
+            capsize=3, label="End-to-End (con H2D + D2H)", color="#ff7f0e"
         )
         ax_transfers.set_xticks(x_pos)
-        ax_transfers.set_xticklabels([VARIANTS.get(int(v), str(int(v))) for v in large[:, 2]])
-        ax_transfers.set_title(f"2. Peso de Transferencias H2D/D2H ($N = {int(max_n)}$)")
-        ax_transfers.set_ylabel("Tiempo [ms / s]")
+        ax_transfers.set_xticklabels(labels_tr, fontsize=7)
+        ax_transfers.set_title(f"3. Peso de Transferencias H2D/D2H ($N = {int(max_n)}$)")
+        ax_transfers.set_ylabel("Tiempo [ms]")
         ax_transfers.grid(True, axis="y", alpha=0.3)
         ax_transfers.legend(fontsize=8)
 
-        # 4. Ley de Amdahl: S_pred vs S_e2e medido
+        # ---------------------------------------------------------------------
+        # 5. Ley de Amdahl: S_pred vs S_E2E medido
+        # ---------------------------------------------------------------------
         if bench.shape[1] >= 15:
-            for variant in np.unique(sub[:, 2]).astype(int):
-                vdata = sub[sub[:, 2] == variant]
-                vdata = vdata[np.argsort(vdata[:, 0])]
-                vname = VARIANTS.get(variant, f"Var {variant}")
-                ax_amdahl.errorbar(
-                    vdata[:, 0], vdata[:, 11], yerr=vdata[:, 12],
-                    fmt="o-", capsize=3, label=f"$S_{{E2E}}$ medido ({vname})"
-                )
-                ax_amdahl.plot(
-                    vdata[:, 0], vdata[:, 14], "x--",
-                    label=f"$S_{{pred}}$ Amdahl ({vname})"
-                )
-            ax_amdahl.set_title("4. Ley de Amdahl: $S_{pred}$ vs $S_{End-to-End}$ medido")
+            for pid in unique_pipes:
+                psub = bench[bench[:, 1] == pid]
+                pname = PIPELINES.get(pid, f"Pipe {pid}")
+                pcolor = PIPE_COLORS.get(pid, None)
+                # Graficar variante Shared (o la disponible) para comparar Amdahl claramente
+                variants_to_plot = [1] if (1 in psub[:, 2] and len(unique_pipes) > 1) else np.unique(psub[:, 2]).astype(int)
+                for variant in variants_to_plot:
+                    vdata = psub[psub[:, 2] == variant]
+                    vdata = vdata[np.argsort(vdata[:, 0])]
+                    vname = "Shared" if variant == 1 else "Naive"
+                    ax_amdahl.errorbar(
+                        vdata[:, 0], vdata[:, 11], yerr=vdata[:, 12],
+                        fmt="o-", color=pcolor, capsize=3,
+                        label=f"$S_{{E2E}}$ medido ({pname}, {vname})"
+                    )
+                    ax_amdahl.plot(
+                        vdata[:, 0], vdata[:, 14], "x--", color=pcolor, alpha=0.8,
+                        label=f"$S_{{pred}}$ Amdahl ({pname}, {vname})"
+                    )
+            ax_amdahl.set_title("5. Ley de Amdahl: $S_{pred}$ vs $S_{End-to-End}$ Medido")
             ax_amdahl.set_xlabel("Lado de imagen $N$")
             ax_amdahl.set_ylabel("Speedup")
             ax_amdahl.grid(True, alpha=0.3)
-            ax_amdahl.legend(fontsize=8)
+            ax_amdahl.legend(fontsize=7)
+    else:
+        for ax, title in (
+            (ax_speedup, "1. Speedup $S$ (pendiente benchmark_results.dat)"),
+            (ax_ratio, "2. Mejora $R = T_{naive}/T_{shared}$ (pendiente benchmark_results.dat)"),
+            (ax_transfers, "3. Peso Transferencias H2D/D2H (pendiente benchmark_results.dat)"),
+            (ax_amdahl, "5. Ley de Amdahl (pendiente benchmark_results.dat)"),
+        ):
+            ax.set_title(title)
+            ax.grid(True, alpha=0.3)
 
+    # -------------------------------------------------------------------------
+    # 4. Estudio de Geometría de Bloque 2D (block_study.dat)
+    # -------------------------------------------------------------------------
     if block_file.is_file():
         bdata = np.loadtxt(block_file, comments="#", ndmin=2)
-        labels = [f"({int(r[2])}x{int(r[3])})\nVar {int(r[1])}" for r in bdata]
-        x_pos = np.arange(len(bdata))
-        ax_blocks.bar(x_pos, bdata[:, 4], yerr=bdata[:, 5], capsize=4, color="steelblue")
-        ax_blocks.set_xticks(x_pos)
-        ax_blocks.set_xticklabels(labels, fontsize=8)
-        ax_blocks.set_title("3. Tiempo frente a Geometría de Bloque 2D")
-        ax_blocks.set_ylabel("Tiempo Kernel-only")
+        max_bsize = np.max(bdata[:, 0])
+        bsub = bdata[bdata[:, 0] == max_bsize]
+
+        naive_b = bsub[bsub[:, 1] == 0]
+        shared_b = bsub[bsub[:, 1] == 1]
+
+        if len(naive_b) > 0 and len(shared_b) == len(naive_b):
+            geom_labels = [f"({int(r[2])}x{int(r[3])})" for r in naive_b]
+            x_pos = np.arange(len(naive_b))
+            width = 0.36
+            ax_blocks.bar(
+                x_pos - width / 2, naive_b[:, 4], width, yerr=naive_b[:, 5],
+                capsize=3, label="Naive (Global)", color="#7f7f7f"
+            )
+            ax_blocks.bar(
+                x_pos + width / 2, shared_b[:, 4], width, yerr=shared_b[:, 5],
+                capsize=3, label="Shared (Tile+Halo)", color="steelblue"
+            )
+            ax_blocks.set_xticks(x_pos)
+            ax_blocks.set_xticklabels(geom_labels, fontsize=9)
+            ax_blocks.legend(fontsize=8)
+        else:
+            labels = [f"({int(r[2])}x{int(r[3])})\nVar {int(r[1])}" for r in bsub]
+            x_pos = np.arange(len(bsub))
+            ax_blocks.bar(x_pos, bsub[:, 4], yerr=bsub[:, 5], capsize=4, color="steelblue")
+            ax_blocks.set_xticks(x_pos)
+            ax_blocks.set_xticklabels(labels, fontsize=8)
+
+        ax_blocks.set_title(f"4. Tiempo vs Geometría de Bloque 2D ($N = {int(max_bsize)}$)")
+        ax_blocks.set_xlabel("Geometría de bloque $(\\mathrm{blockDim.x}, \\mathrm{blockDim.y})$")
+        ax_blocks.set_ylabel("Tiempo Kernel-only [ms]")
         ax_blocks.grid(True, axis="y", alpha=0.3)
-    elif err_file.is_file():
-        # Si aún no está block_study.dat (esperando al Rol 4), mostrar distribución de error CPU-GPU
-        err_map = read_image_dat(err_file)
-        ax_blocks.hist(err_map.ravel(), bins=25, color="darkorange", edgecolor="black")
-        ax_blocks.set_title("Histograma del Error Absoluto $|I_{CPU} - I_{GPU}|$")
-        ax_blocks.set_xlabel("Error absoluto")
-        ax_blocks.set_ylabel("Frecuencia (píxeles)")
+    else:
+        ax_blocks.set_title("4. Geometría de Bloque 2D (pendiente block_study.dat)")
         ax_blocks.grid(True, alpha=0.3)
 
-    fig.suptitle("Análisis de Rendimiento GPGPU CUDA — Convolución 2D y Sobel", fontsize=14)
+    # -------------------------------------------------------------------------
+    # 6. Histograma del Error Absoluto CPU-GPU (cpu_gpu_error.dat)
+    # -------------------------------------------------------------------------
+    if err_file.is_file():
+        err_map = read_image_dat(err_file)
+        flat_err = err_map.ravel()
+        max_e = float(np.max(flat_err))
+        mean_e = float(np.mean(flat_err))
+        ax_error.hist(flat_err, bins=25, color="darkorange", edgecolor="black", alpha=0.85)
+        ax_error.set_title(f"6. Distribución Error $|I_{{CPU}} - I_{{GPU}}|$ (máx={max_e:.2e})")
+        ax_error.set_xlabel(f"Error absoluto (media={mean_e:.2e})")
+        ax_error.set_ylabel("Frecuencia (píxeles)")
+        ax_error.grid(True, alpha=0.3)
+    else:
+        ax_error.set_title("6. Distribución Error $|I_{CPU} - I_{GPU}|$ (sin cpu_gpu_error.dat)")
+        ax_error.grid(True, alpha=0.3)
+
+    fig.suptitle("Análisis de Rendimiento GPGPU CUDA — Convolución 2D y Detección de Bordes de Sobel", fontsize=15)
     out_png = directory / "performance_plots.png"
     fig.savefig(out_png, dpi=160)
     plt.close(fig)
@@ -252,7 +347,11 @@ def main() -> None:
     generated = []
     if (args.input / "panel_original.dat").is_file():
         generated.append(plot_sobel_panel(args.input))
-    if (args.input / "benchmark_results.dat").is_file() or (args.input / "cpu_gpu_error.dat").is_file():
+    if (
+        (args.input / "benchmark_results.dat").is_file()
+        or (args.input / "block_study.dat").is_file()
+        or (args.input / "cpu_gpu_error.dat").is_file()
+    ):
         generated.append(plot_performance(args.input))
 
     if not generated:
@@ -264,4 +363,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

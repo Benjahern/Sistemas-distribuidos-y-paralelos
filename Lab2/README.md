@@ -22,14 +22,14 @@ Lab2/
 │   ├── Benchmark.h         # Rol 4 (Cabecera/Contrato): Mediciones kernel-only y end-to-end
 │   └── Visualizer.h        # Rol 5 (Implementado): Exportación del panel Sobel y mapa cpu_gpu_error.dat
 ├── src/
-│   ├── main.cpp            # Punto de entrada CLI (demo, exportación de panel y errores)
+│   ├── main.cpp            # Punto de entrada CLI (demo, benchmark, exportación de panel y errores)
 │   ├── ImageBuffer.cpp     # Rol 1 (Implementado completo)
-│   ├── Convolution2D.cpp   # Referencia serial CPU (Rol 2)
-│   ├── Convolution2D.cu    # Stub de integración (a completar por Rol 3)
-│   ├── Sobel.cpp           # Gradientes y magnitud CPU (Rol 2)
-│   ├── Sobel.cu            # Stub de integración (a completar por Rol 3)
-│   ├── Metrics.cu          # Stub de integración (a completar por Rol 3)
-│   ├── Benchmark.cpp       # Stub de integración (a completar por Rol 4)
+│   ├── Convolution2D.cpp   # Referencia serial CPU y delegación de sobrecargas (Rol 2)
+│   ├── Convolution2D.cu    # Kernels CUDA naive y shared + lanzador residente (Rol 3 y Rol 4)
+│   ├── Sobel.cpp           # Gradientes y magnitud CPU + delegación GPU (Rol 2 y Rol 3)
+│   ├── Sobel.cu            # Kernel CUDA map de magnitud G + lanzador residente (Rol 3 y Rol 4)
+│   ├── Metrics.cu          # Error máximo CPU-GPU y reducciones GPU shared/atomicAdd (Rol 3)
+│   ├── Benchmark.cpp       # Gestión RAII device, mediciones kernel-only/end-to-end y suite .dat (Rol 4)
 │   └── Visualizer.cpp      # Rol 5 (Implementado completo)
 ├── tests/
 │   ├── test_image_buffer.cpp     # Pruebas unitarias exhaustivas del Rol 1
@@ -294,10 +294,10 @@ make test
 make demo
 
 # 4. Ejecutar la matriz de Rol 4 (solo en entorno CUDA/GPU; mínimo 10 repeticiones)
-build/image_cuda benchmark --output results --repetitions 10
+make benchmark OUTPUT=results REPS=10
 
 # 5. Generar las figuras PNG (sobel_panel.png y performance_plots.png) en results/
-make plots
+make plots OUTPUT=results
 
 # 6. Limpiar binarios y objetos de compilación
 make clean
@@ -314,8 +314,33 @@ Siguiendo la **Sección 11 del enunciado**:
    * Al correr `make test`, el binario ejecuta todos los tests unitarios de `ImageBuffer` (Rol 1) y `Visualizer` (Rol 5), y verifica dinámicamente el estado de los Roles 2 y 3 y la presencia de GPU mediante `Convolution2D::isGpuAvailable()`.
    * Si `cudaGetDeviceCount` detecta `0` dispositivos físicos en el runner de CI, las pruebas que requieren lanzar kernels en hardware se reportan explícitamente como `[SKIPPED - No GPU device available in CI]` sin hacer fallar el pipeline.
  2. **En la partición GPU del clúster DIINF:**
-    * `Convolution2D::isGpuAvailable()` debe retornar `true`; correr `make test` y luego `build/image_cuda benchmark --output results --repetitions 10` bajo Slurm. Las salidas finales deben provenir de esa ejecución. La ejecución y evidencias Slurm corresponden al Rol 5.
+    * `Convolution2D::isGpuAvailable()` retorna `true`; el script `sbatch benchmark-gpu.slurm` compila con `nvcc`, ejecuta `make test`, `make demo`, `make benchmark` y `make plots` bajo Slurm, y deposita todos los resultados en `results/job-<SLURM_JOB_ID>/`.
     * `benchmark_results.dat` agrega las cuatro geometrías requeridas por punto porque el formato acordado no incluye columnas para el bloque. `block_study.dat` conserva cada geometría para blur $s=3$; ambos formatos mantienen las columnas que consume `scripts/plot_results.py`.
+
+### 7.1. Registro de Ejecución Final en Clúster DIINF (Slurm)
+
+Para lanzar la corrida final en el clúster del DIINF:
+```bash
+# 1. Confirmar el nombre exacto de la partición GPU disponible:
+sinfo
+
+# 2. Enviar el trabajo a Slurm:
+sbatch benchmark-gpu.slurm
+```
+
+Los metadatos quedan registrados automáticamente en `results/job-<SLURM_JOB_ID>/cluster_run.log` (actualizar la siguiente tabla tras la corrida en el clúster):
+
+| Campo exigido (Sección 7.1) | Valor registrado en `cluster_run.log` |
+| :--- | :--- |
+| **Comando Slurm ejecutado** | `sbatch benchmark-gpu.slurm` |
+| **Partición Slurm (`SLURM_JOB_PARTITION`)** | `gpu` *(confirmar con `sinfo` en DIINF)* |
+| **Job ID (`SLURM_JOB_ID`)** | *(Pendiente de corrida en clúster DIINF)* |
+| **Nodo asignado (`HOSTNAME`)** | *(Pendiente de corrida en clúster DIINF)* |
+| **Modelo de GPU (`nvidia-smi`)** | *(Pendiente de corrida en clúster DIINF)* |
+| **Versión del Driver NVIDIA** | *(Pendiente de corrida en clúster DIINF)* |
+| **Versión de `nvcc --version`** | *(Pendiente de corrida en clúster DIINF)* |
+| **Flags de compilación (`NVCCFLAGS`)** | `-O3 -std=c++17 -Xcompiler -Wall -Xcompiler -Wextra` |
+| **Archivos de salida generados** | `benchmark_results.dat`, `block_study.dat`, `cpu_gpu_error.dat`, `sobel_panel.png`, `performance_plots.png`, `cluster_run.log` |
 
 
 ## Referencia CPU del Rol 2
