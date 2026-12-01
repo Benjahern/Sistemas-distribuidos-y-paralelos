@@ -280,28 +280,98 @@ Para el panel Sobel (`sobel_panel.png`), puedes colocar cualquier imagen real en
 
 ---
 
-## 6. Compilación, Pruebas y Ejecución
+## 6. Compilación, Pruebas y Ejecución Local
 
-### Comandos principales (`Makefile`):
+### 6.1. Requisitos previos para correr en PC local con GPU NVIDIA
+
+Para compilar y ejecutar el pipeline CUDA completo (tests en GPU, benchmarks y figuras) en una máquina local necesitas:
+1. **Driver NVIDIA activo** (`nvidia-smi` debe mostrar tu GPU sin errores).
+2. **CUDA Toolkit (`nvcc`)** instalado y en el `PATH` (`nvcc --version`).
+   * *Nota:* Si `nvcc` **no** está instalado, el `Makefile` compila automáticamente en modo *fallback* con `g++` (solo CPU) y omite las pruebas/benchmarks de GPU.
+3. **Compilador C++17 (`g++`), `make` y Python 3 con `numpy` y `matplotlib`** (para `make test` y `make plots`).
+
+#### Instalación rápida según sistema operativo:
+
+* **Ubuntu / Debian / WSL2 (Windows con GPU NVIDIA):**
+  ```bash
+  sudo apt update
+  sudo apt install -y build-essential make nvidia-cuda-toolkit python3 python3-numpy python3-matplotlib
+  ```
+  *(En WSL2 el driver NVIDIA se instala en Windows; dentro de Ubuntu solo instala `nvidia-cuda-toolkit` o el toolkit oficial de NVIDIA, nunca el driver de Linux).*
+
+* **Arch Linux / CachyOS / Manjaro:**
+  ```bash
+  sudo pacman -S base-devel cuda python python-numpy python-matplotlib
+  ```
+  Configurar el `PATH` de `/opt/cuda/bin`:
+  * En **bash / zsh**:
+    ```bash
+    source /etc/profile.d/cuda.sh
+    ```
+  * En **fish**:
+    ```fish
+    set -gx CUDA_PATH /opt/cuda
+    set -gx NVCC_CCBIN /usr/bin/g++
+    fish_add_path /opt/cuda/bin
+    ```
+
+* **Alternativa con Docker (cualquier SO con Docker + NVIDIA Container Toolkit):**
+  ```bash
+  cd Lab2
+  docker build -t lab2-cuda .
+  docker run --rm --gpus all -v "$PWD/results:/app/results" lab2-cuda \
+    bash -c "make test && make demo OUTPUT=results && make benchmark OUTPUT=results REPS=10 && make plots OUTPUT=results"
+  ```
+
+#### Verificación antes de compilar:
 ```bash
-# 1. Compilar el proyecto completo (usa nvcc con -O3 -std=c++17 -Xcompiler -Wall)
-make all
+nvidia-smi
+nvcc --version
+```
+> **Solución a problemas frecuentes en local:**
+> * **`Failed to initialize NVML: Driver/library version mismatch` al correr `nvidia-smi`:** Ocurre tras actualizar drivers/CUDA sin haber reiniciado el kernel. **Reinicia el PC** (`reboot`) y vuelve a verificar `nvidia-smi`.
+> * **`unsupported GNU version! gcc versions later than ...` al compilar con `nvcc`:** Si tu distribución tiene un `gcc` muy reciente, agrega `-allow-unsupported-compiler` dentro de `NVCCFLAGS` o instala la versión previa de GCC (ej. `gcc-13` / `gcc15` con `-ccbin g++-15`).
 
-# 2. Compilar y ejecutar toda la suite de pruebas automáticas (Rol 1 + Rol 5)
-make test
+---
 
-# 3. Ejecutar demostración (genera los archivos .dat y .pgm del panel Sobel en results/)
-make demo
+### 6.2. Paso a paso para compilar y correr todo en local
 
-# 4. Ejecutar la matriz de Rol 4 (solo en entorno CUDA/GPU; mínimo 10 repeticiones)
+Puedes indicar opcionalmente la arquitectura (`-arch=sm_XX`) de tu tarjeta NVIDIA para generar código nativo óptimo (si no sabes cuál es, puedes omitir `-arch=sm_XX` y `nvcc` usará su arquitectura por defecto):
+
+| Serie de GPU NVIDIA | Ejemplos | Flag `-arch` recomendado |
+| :--- | :--- | :--- |
+| **GTX 16xx / RTX 20xx** (Turing) | GTX 1650, GTX 1660 Ti, RTX 2060–2080 | `-arch=sm_75` |
+| **RTX 30xx** (Ampere) | RTX 3050, RTX 3060, RTX 3070, RTX 3080, A100 | `-arch=sm_86` *(A100: `sm_80`)* |
+| **RTX 40xx** (Ada Lovelace) | RTX 4060, RTX 4070, RTX 4080, RTX 4090 | `-arch=sm_89` |
+| **RTX 50xx** (Blackwell) | RTX 5070, RTX 5080, RTX 5090 | `-arch=sm_120` |
+
+Ejecuta en orden desde el directorio `Lab2/`:
+
+```bash
+cd Lab2
+
+# 1. IMPORTANTE: Limpiar binarios previos (evita reutilizar objetos viejos compilados sin CUDA)
+make clean
+
+# 2. Compilar todo el proyecto y correr la suite de tests CPU + GPU
+#    (Cambia sm_75 por la arquitectura de tu GPU, o quita -arch=sm_75 si prefieres el valor por defecto)
+make test NVCCFLAGS="-O3 -std=c++17 -arch=sm_75 -Xcompiler -Wall -Xcompiler -Wextra"
+
+# 3. Ejecutar demostración (usa data/sample.pgm y exporta el panel Sobel + cpu_gpu_error.dat en results/)
+make demo OUTPUT=results
+
+# 4. Ejecutar la matriz completa de benchmarks en GPU (512 a 4096, mínimo 10 repeticiones)
 make benchmark OUTPUT=results REPS=10
 
-# 5. Generar las figuras PNG (sobel_panel.png y performance_plots.png) en results/
+# 5. Generar las figuras finales (results/sobel_panel.png y results/performance_plots.png)
 make plots OUTPUT=results
-
-# 6. Limpiar binarios y objetos de compilación
-make clean
 ```
+
+> **Modo solo CPU (máquinas sin GPU NVIDIA):**
+> Si un compañero no tiene GPU NVIDIA, igual puede validar la compilación C++ y todas las pruebas de los Roles 1, 2 y 5 corriendo:
+> ```bash
+> cd Lab2 && make clean && make test-cpu && make test
+> ```
 
 ---
 
