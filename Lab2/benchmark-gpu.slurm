@@ -41,5 +41,6 @@ make clean
 make all
 make test
 make demo OUTPUT="$RESULTADOS"
+make benchmark OUTPUT="$RESULTADOS" REPS=10
 make plots OUTPUT="$RESULTADOS"
 

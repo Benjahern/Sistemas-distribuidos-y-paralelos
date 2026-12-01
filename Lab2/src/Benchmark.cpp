@@ -326,7 +326,7 @@ void Benchmark::runSuite(const std::string& outputDirectory, int repetitions) {
                         maxError = std::max(maxError, std::fabs(cpuOutput.data()[i] - output.data()[i]));
                     if (maxError > 1.0e-3f) throw std::runtime_error("Error CPU/GPU excede 1e-3: " + std::to_string(maxError));
                     if (pipeline == 0)
-                        blocks << n << ' ' << variant << ' ' << geometry.x << ' ' << geometry.y
+                        blocks << n << ' ' << variant << ' ' << geometry.x << ' ' << geometry.y << ' '
                                << kernel.mean << ' ' << kernel.deviation << '\n';
                 }
                 // The plotting contract has no block column: report the pooled repetitions
