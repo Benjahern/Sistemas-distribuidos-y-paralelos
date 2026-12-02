@@ -403,7 +403,7 @@ Los metadatos quedan registrados automáticamente en `results/job-<SLURM_JOB_ID>
 | Campo exigido (Sección 7.1) | Valor registrado en `cluster_run.log` |
 | :--- | :--- |
 | **Comando Slurm ejecutado** | `sbatch benchmark-gpu.slurm` |
-| **Partición Slurm (`SLURM_JOB_PARTITION`)** | `gpu` *(confirmar con `sinfo` en DIINF)* |
+| **Partición Slurm (`SLURM_JOB_PARTITION`)** | `GPU` *(confirmada con `sinfo` en `xi.diinf.usach.cl`)* |
 | **Job ID (`SLURM_JOB_ID`)** | *(Pendiente de corrida en clúster DIINF)* |
 | **Nodo asignado (`HOSTNAME`)** | *(Pendiente de corrida en clúster DIINF)* |
 | **Modelo de GPU (`nvidia-smi`)** | *(Pendiente de corrida en clúster DIINF)* |
