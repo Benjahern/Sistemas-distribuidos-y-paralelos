@@ -6,6 +6,7 @@ CXX       ?= g++
 PYTHON    ?= python3
 BUILD_DIR ?= build
 OUTPUT    ?= results
+REPS      ?= 10
 CPPFLAGS  ?= -Iinclude
 
 HAS_NVCC  := $(shell command -v $(NVCC) >/dev/null 2>&1 && echo 1 || echo 0)
@@ -34,7 +35,7 @@ OBJECTS     := $(CPP_OBJECTS) $(CU_OBJECTS)
 LIB_OBJS    := $(filter-out $(BUILD_DIR)/main.o,$(OBJECTS))
 
 .DEFAULT_GOAL := all
-.PHONY: all clean test test-cpu demo plots
+.PHONY: all clean test test-cpu demo benchmark plots
 
 all: $(TARGET)
 
@@ -73,6 +74,9 @@ test: all test-cpu $(BUILD_DIR)/test_pipeline_cpu_gpu
 
 demo: all
 	"$(abspath $(TARGET))" demo --output "$(OUTPUT)"
+
+benchmark: all
+	"$(abspath $(TARGET))" benchmark --output "$(OUTPUT)" --repetitions "$(REPS)"
 
 plots:
 	$(PYTHON) scripts/plot_results.py --input "$(OUTPUT)"

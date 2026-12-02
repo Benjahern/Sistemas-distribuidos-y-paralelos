@@ -66,14 +66,29 @@ class Lab2OutputsTest(unittest.TestCase):
             self.assertTrue(panel_png.is_file())
             self.assertEqual(panel_png.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
 
-            # Probar plot_performance con una tabla sintética de prueba (formato de Rol 4)
+            # Probar plot_performance con tablas sintéticas de prueba (formato de Rol 4: benchmark_results y block_study)
             dummy_bench = np.array([
                 [512, 0, 0, 10.0, 0.2, 0.5, 0.01, 1.2, 0.03, 20.0, 0.5, 8.33, 0.2, 0.10, 7.14],
                 [512, 0, 1, 10.0, 0.2, 0.3, 0.01, 1.0, 0.02, 33.3, 0.8, 10.0, 0.3, 0.10, 8.00],
                 [1024, 0, 0, 40.0, 0.5, 1.8, 0.04, 4.0, 0.08, 22.2, 0.6, 10.0, 0.3, 0.08, 8.50],
                 [1024, 0, 1, 40.0, 0.5, 1.0, 0.02, 3.2, 0.06, 40.0, 0.9, 12.5, 0.4, 0.08, 9.75],
+                [512, 2, 0, 22.0, 0.3, 1.1, 0.02, 2.4, 0.05, 20.0, 0.4, 9.16, 0.2, 0.12, 6.80],
+                [512, 2, 1, 22.0, 0.3, 0.7, 0.01, 1.9, 0.04, 31.4, 0.6, 11.5, 0.3, 0.12, 7.90],
+                [1024, 2, 0, 88.0, 0.9, 4.0, 0.06, 8.5, 0.12, 22.0, 0.5, 10.3, 0.3, 0.10, 8.10],
+                [1024, 2, 1, 88.0, 0.9, 2.5, 0.04, 6.8, 0.09, 35.2, 0.7, 12.9, 0.3, 0.10, 9.20],
+            ])
+            dummy_blocks = np.array([
+                [1024, 0, 16, 16, 1.80, 0.04],
+                [1024, 0, 16, 32, 1.75, 0.03],
+                [1024, 0, 32, 16, 1.72, 0.03],
+                [1024, 0, 32, 32, 1.85, 0.05],
+                [1024, 1, 16, 16, 1.00, 0.02],
+                [1024, 1, 16, 32, 0.95, 0.02],
+                [1024, 1, 32, 16, 0.92, 0.02],
+                [1024, 1, 32, 32, 1.05, 0.03],
             ])
             np.savetxt(out_path / "benchmark_results.dat", dummy_bench, header="size pipe var ...")
+            np.savetxt(out_path / "block_study.dat", dummy_blocks, header="size variant bx by t_konly_mean t_konly_std")
             perf_png = plot_results.plot_performance(out_path)
             self.assertTrue(perf_png.is_file())
             self.assertEqual(perf_png.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")

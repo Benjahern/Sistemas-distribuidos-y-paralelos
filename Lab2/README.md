@@ -22,14 +22,14 @@ Lab2/
 │   ├── Benchmark.h         # Rol 4 (Cabecera/Contrato): Mediciones kernel-only y end-to-end
 │   └── Visualizer.h        # Rol 5 (Implementado): Exportación del panel Sobel y mapa cpu_gpu_error.dat
 ├── src/
-│   ├── main.cpp            # Punto de entrada CLI (demo, exportación de panel y errores)
+│   ├── main.cpp            # Punto de entrada CLI (demo, benchmark, exportación de panel y errores)
 │   ├── ImageBuffer.cpp     # Rol 1 (Implementado completo)
-│   ├── Convolution2D.cpp   # Referencia serial CPU (Rol 2)
-│   ├── Convolution2D.cu    # Stub de integración (a completar por Rol 3)
-│   ├── Sobel.cpp           # Gradientes y magnitud CPU (Rol 2)
-│   ├── Sobel.cu            # Stub de integración (a completar por Rol 3)
-│   ├── Metrics.cu          # Stub de integración (a completar por Rol 3)
-│   ├── Benchmark.cpp       # Stub de integración (a completar por Rol 4)
+│   ├── Convolution2D.cpp   # Referencia serial CPU y delegación de sobrecargas (Rol 2)
+│   ├── Convolution2D.cu    # Kernels CUDA naive y shared + lanzador residente (Rol 3 y Rol 4)
+│   ├── Sobel.cpp           # Gradientes y magnitud CPU + delegación GPU (Rol 2 y Rol 3)
+│   ├── Sobel.cu            # Kernel CUDA map de magnitud G + lanzador residente (Rol 3 y Rol 4)
+│   ├── Metrics.cu          # Error máximo CPU-GPU y reducciones GPU shared/atomicAdd (Rol 3)
+│   ├── Benchmark.cpp       # Gestión RAII device, mediciones kernel-only/end-to-end y suite .dat (Rol 4)
 │   └── Visualizer.cpp      # Rol 5 (Implementado completo)
 ├── tests/
 │   ├── test_image_buffer.cpp     # Pruebas unitarias exhaustivas del Rol 1
@@ -280,28 +280,98 @@ Para el panel Sobel (`sobel_panel.png`), puedes colocar cualquier imagen real en
 
 ---
 
-## 6. Compilación, Pruebas y Ejecución
+## 6. Compilación, Pruebas y Ejecución Local
 
-### Comandos principales (`Makefile`):
+### 6.1. Requisitos previos para correr en PC local con GPU NVIDIA
+
+Para compilar y ejecutar el pipeline CUDA completo (tests en GPU, benchmarks y figuras) en una máquina local necesitas:
+1. **Driver NVIDIA activo** (`nvidia-smi` debe mostrar tu GPU sin errores).
+2. **CUDA Toolkit (`nvcc`)** instalado y en el `PATH` (`nvcc --version`).
+   * *Nota:* Si `nvcc` **no** está instalado, el `Makefile` compila automáticamente en modo *fallback* con `g++` (solo CPU) y omite las pruebas/benchmarks de GPU.
+3. **Compilador C++17 (`g++`), `make` y Python 3 con `numpy` y `matplotlib`** (para `make test` y `make plots`).
+
+#### Instalación rápida según sistema operativo:
+
+* **Ubuntu / Debian / WSL2 (Windows con GPU NVIDIA):**
+  ```bash
+  sudo apt update
+  sudo apt install -y build-essential make nvidia-cuda-toolkit python3 python3-numpy python3-matplotlib
+  ```
+  *(En WSL2 el driver NVIDIA se instala en Windows; dentro de Ubuntu solo instala `nvidia-cuda-toolkit` o el toolkit oficial de NVIDIA, nunca el driver de Linux).*
+
+* **Arch Linux / CachyOS / Manjaro:**
+  ```bash
+  sudo pacman -S base-devel cuda python python-numpy python-matplotlib
+  ```
+  Configurar el `PATH` de `/opt/cuda/bin`:
+  * En **bash / zsh**:
+    ```bash
+    source /etc/profile.d/cuda.sh
+    ```
+  * En **fish**:
+    ```fish
+    set -gx CUDA_PATH /opt/cuda
+    set -gx NVCC_CCBIN /usr/bin/g++
+    fish_add_path /opt/cuda/bin
+    ```
+
+* **Alternativa con Docker (cualquier SO con Docker + NVIDIA Container Toolkit):**
+  ```bash
+  cd Lab2
+  docker build -t lab2-cuda .
+  docker run --rm --gpus all -v "$PWD/results:/app/results" lab2-cuda \
+    bash -c "make test && make demo OUTPUT=results && make benchmark OUTPUT=results REPS=10 && make plots OUTPUT=results"
+  ```
+
+#### Verificación antes de compilar:
 ```bash
-# 1. Compilar el proyecto completo (usa nvcc con -O3 -std=c++17 -Xcompiler -Wall)
-make all
-
-# 2. Compilar y ejecutar toda la suite de pruebas automáticas (Rol 1 + Rol 5)
-make test
-
-# 3. Ejecutar demostración (genera los archivos .dat y .pgm del panel Sobel en results/)
-make demo
-
-# 4. Ejecutar la matriz de Rol 4 (solo en entorno CUDA/GPU; mínimo 10 repeticiones)
-build/image_cuda benchmark --output results --repetitions 10
-
-# 5. Generar las figuras PNG (sobel_panel.png y performance_plots.png) en results/
-make plots
-
-# 6. Limpiar binarios y objetos de compilación
-make clean
+nvidia-smi
+nvcc --version
 ```
+> **Solución a problemas frecuentes en local:**
+> * **`Failed to initialize NVML: Driver/library version mismatch` al correr `nvidia-smi`:** Ocurre tras actualizar drivers/CUDA sin haber reiniciado el kernel. **Reinicia el PC** (`reboot`) y vuelve a verificar `nvidia-smi`.
+> * **`unsupported GNU version! gcc versions later than ...` al compilar con `nvcc`:** Si tu distribución tiene un `gcc` muy reciente, agrega `-allow-unsupported-compiler` dentro de `NVCCFLAGS` o instala la versión previa de GCC (ej. `gcc-13` / `gcc15` con `-ccbin g++-15`).
+
+---
+
+### 6.2. Paso a paso para compilar y correr todo en local
+
+Puedes indicar opcionalmente la arquitectura (`-arch=sm_XX`) de tu tarjeta NVIDIA para generar código nativo óptimo (si no sabes cuál es, puedes omitir `-arch=sm_XX` y `nvcc` usará su arquitectura por defecto):
+
+| Serie de GPU NVIDIA | Ejemplos | Flag `-arch` recomendado |
+| :--- | :--- | :--- |
+| **GTX 16xx / RTX 20xx** (Turing) | GTX 1650, GTX 1660 Ti, RTX 2060–2080 | `-arch=sm_75` |
+| **RTX 30xx** (Ampere) | RTX 3050, RTX 3060, RTX 3070, RTX 3080, A100 | `-arch=sm_86` *(A100: `sm_80`)* |
+| **RTX 40xx** (Ada Lovelace) | RTX 4060, RTX 4070, RTX 4080, RTX 4090 | `-arch=sm_89` |
+| **RTX 50xx** (Blackwell) | RTX 5070, RTX 5080, RTX 5090 | `-arch=sm_120` |
+
+Ejecuta en orden desde el directorio `Lab2/`:
+
+```bash
+cd Lab2
+
+# 1. IMPORTANTE: Limpiar binarios previos (evita reutilizar objetos viejos compilados sin CUDA)
+make clean
+
+# 2. Compilar todo el proyecto y correr la suite de tests CPU + GPU
+#    (Cambia sm_75 por la arquitectura de tu GPU, o quita -arch=sm_75 si prefieres el valor por defecto)
+make test NVCCFLAGS="-O3 -std=c++17 -arch=sm_75 -Xcompiler -Wall -Xcompiler -Wextra"
+
+# 3. Ejecutar demostración (usa data/sample.pgm y exporta el panel Sobel + cpu_gpu_error.dat en results/)
+make demo OUTPUT=results
+
+# 4. Ejecutar la matriz completa de benchmarks en GPU (512 a 4096, mínimo 10 repeticiones)
+make benchmark OUTPUT=results REPS=10
+
+# 5. Generar las figuras finales (results/sobel_panel.png y results/performance_plots.png)
+make plots OUTPUT=results
+```
+
+> **Modo solo CPU (máquinas sin GPU NVIDIA):**
+> Si un compañero no tiene GPU NVIDIA, igual puede validar la compilación C++ y todas las pruebas de los Roles 1, 2 y 5 corriendo:
+> ```bash
+> cd Lab2 && make clean && make test-cpu && make test
+> ```
 
 ---
 
@@ -314,8 +384,33 @@ Siguiendo la **Sección 11 del enunciado**:
    * Al correr `make test`, el binario ejecuta todos los tests unitarios de `ImageBuffer` (Rol 1) y `Visualizer` (Rol 5), y verifica dinámicamente el estado de los Roles 2 y 3 y la presencia de GPU mediante `Convolution2D::isGpuAvailable()`.
    * Si `cudaGetDeviceCount` detecta `0` dispositivos físicos en el runner de CI, las pruebas que requieren lanzar kernels en hardware se reportan explícitamente como `[SKIPPED - No GPU device available in CI]` sin hacer fallar el pipeline.
  2. **En la partición GPU del clúster DIINF:**
-    * `Convolution2D::isGpuAvailable()` debe retornar `true`; correr `make test` y luego `build/image_cuda benchmark --output results --repetitions 10` bajo Slurm. Las salidas finales deben provenir de esa ejecución. La ejecución y evidencias Slurm corresponden al Rol 5.
+    * `Convolution2D::isGpuAvailable()` retorna `true`; el script `sbatch benchmark-gpu.slurm` compila con `nvcc`, ejecuta `make test`, `make demo`, `make benchmark` y `make plots` bajo Slurm, y deposita todos los resultados en `results/job-<SLURM_JOB_ID>/`.
     * `benchmark_results.dat` agrega las cuatro geometrías requeridas por punto porque el formato acordado no incluye columnas para el bloque. `block_study.dat` conserva cada geometría para blur $s=3$; ambos formatos mantienen las columnas que consume `scripts/plot_results.py`.
+
+### 7.1. Registro de Ejecución Final en Clúster DIINF (Slurm)
+
+Para lanzar la corrida final en el clúster del DIINF:
+```bash
+# 1. Confirmar el nombre exacto de la partición GPU disponible:
+sinfo
+
+# 2. Enviar el trabajo a Slurm:
+sbatch benchmark-gpu.slurm
+```
+
+Los metadatos quedan registrados automáticamente en `results/job-<SLURM_JOB_ID>/cluster_run.log` (actualizar la siguiente tabla tras la corrida en el clúster):
+
+| Campo exigido (Sección 7.1) | Valor registrado en `cluster_run.log` |
+| :--- | :--- |
+| **Comando Slurm ejecutado** | `sbatch benchmark-gpu.slurm` |
+| **Partición Slurm (`SLURM_JOB_PARTITION`)** | `GPU` *(confirmada con `sinfo` en `xi.diinf.usach.cl`)* |
+| **Job ID (`SLURM_JOB_ID`)** | *(Pendiente de corrida en clúster DIINF)* |
+| **Nodo asignado (`HOSTNAME`)** | *(Pendiente de corrida en clúster DIINF)* |
+| **Modelo de GPU (`nvidia-smi`)** | *(Pendiente de corrida en clúster DIINF)* |
+| **Versión del Driver NVIDIA** | *(Pendiente de corrida en clúster DIINF)* |
+| **Versión de `nvcc --version`** | *(Pendiente de corrida en clúster DIINF)* |
+| **Flags de compilación (`NVCCFLAGS`)** | `-O3 -std=c++17 -Xcompiler -Wall -Xcompiler -Wextra` |
+| **Archivos de salida generados** | `benchmark_results.dat`, `block_study.dat`, `cpu_gpu_error.dat`, `sobel_panel.png`, `performance_plots.png`, `cluster_run.log` |
 
 
 ## Referencia CPU del Rol 2
