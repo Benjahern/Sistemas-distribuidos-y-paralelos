@@ -387,17 +387,72 @@ Siguiendo la **Sección 11 del enunciado**:
     * `Convolution2D::isGpuAvailable()` retorna `true`; el script `sbatch benchmark-gpu.slurm` compila con `nvcc`, ejecuta `make test`, `make demo`, `make benchmark` y `make plots` bajo Slurm, y deposita todos los resultados en `results/job-<SLURM_JOB_ID>/`.
     * `benchmark_results.dat` agrega las cuatro geometrías requeridas por punto porque el formato acordado no incluye columnas para el bloque. `block_study.dat` conserva cada geometría para blur $s=3$; ambos formatos mantienen las columnas que consume `scripts/plot_results.py`.
 
-### 7.1. Registro de Ejecución Final en Clúster DIINF (Slurm)
+### 7.1. Guía de Acceso y Ejecución en el Clúster DIINF (FortiVPN + SSH + Slurm)
 
-Para lanzar la corrida final en el clúster del DIINF:
+Para conectarse desde fuera de la red cableada de la USACH y ejecutar la corrida en los nodos GPU (`xigpu01`/`xigpu02`, NVIDIA A30) del clúster DIINF:
+
+#### 1. Conectarse a la VPN de la USACH (FortiVPN)
+* **Tipo:** VPN SSL
+* **Gateway remoto:** `acceso.usach.cl`
+* **Puerto:** `443`
+* **Credenciales:** tu **usuario USACH** *(sin `@usach.cl`)* y tu **contraseña USACH**.
+
+Puedes conectarte usando **FortiClient VPN** (Windows/macOS/Linux GUI) con los parámetros anteriores, o directamente desde terminal en **Linux** con `openfortivpn`:
 ```bash
-# 1. Confirmar el nombre exacto de la partición GPU disponible:
-sinfo
+# Instalar openfortivpn (según tu distro: apt install openfortivpn / pacman -S openfortivpn)
+# Dejar esta terminal abierta mientras trabajas en el clúster:
+sudo openfortivpn acceso.usach.cl:443 -u <usuario_usach>
+```
+*(Si la primera vez solicita validar el certificado TLS, vuelve a ejecutar el comando agregando el parámetro `--trusted-cert <hash>` que indica la consola).*
 
-# 2. Enviar el trabajo a Slurm:
+#### 2. Entrar por SSH al clúster DIINF
+Con la VPN activa, abre otra terminal y conéctate usando el **usuario y contraseña SSH asignados para el clúster**:
+```bash
+ssh <usuario_ssh>@xi.diinf.usach.cl
+```
+*(Nota: el nodo de login `xi` no tiene GPU física; las GPUs NVIDIA A30 solo están disponibles en los nodos de cómputo `xigpu01` y `xigpu02` al lanzar trabajos con Slurm).*
+
+#### 3. Llevar o actualizar el código con Git
+* **Si aún no está clonado en el clúster:**
+  ```bash
+  git clone -b develop https://github.com/Benjahern/Sistemas-distribuidos-y-paralelos.git
+  cd Sistemas-distribuidos-y-paralelos/Lab2
+  ```
+* **Si ya existe el repositorio en el clúster:**
+  ```bash
+  cd ~/Sistemas-distribuidos-y-paralelos
+  git fetch origin && git checkout develop && git pull origin develop
+  cd Lab2
+  ```
+
+#### 4. Revisar la cola GPU y lanzar el benchmark con Slurm
+```bash
+# 1. Confirmar el estado de la partición GPU y si existen reservas activas:
+sinfo
+squeue -p GPU
+scontrol show reservation
+
+# 2. Enviar el trabajo a Slurm (compila nativamente con nvcc para A30, corre test, demo, benchmark y plots):
 sbatch benchmark-gpu.slurm
+
+# 3. Monitorear tus trabajos en cola (PD = pendiente, R = corriendo):
+squeue -u $USER
+squeue -j <JOB_ID> --start
+
+# 4. Cuando termine (desaparece de squeue), verificar estado y revisar logs:
+sacct -j <JOB_ID>
+cat lab2-gpu-<JOB_ID>.out
+cat lab2-gpu-<JOB_ID>.err
+cat results/job-<JOB_ID>/cluster_run.log
 ```
 
+#### 5. Descargar los resultados a tu PC
+Con la VPN todavía conectada, desde una terminal en tu máquina local:
+```bash
+scp -r <usuario_ssh>@xi.diinf.usach.cl:~/Sistemas-distribuidos-y-paralelos/Lab2/results/job-<JOB_ID> ./Lab2/results/
+```
+
+#### Registro de Ejecución Final en Clúster DIINF
 Los metadatos quedan registrados automáticamente en `results/job-<SLURM_JOB_ID>/cluster_run.log` (actualizar la siguiente tabla tras la corrida en el clúster):
 
 | Campo exigido (Sección 7.1) | Valor registrado en `cluster_run.log` |
@@ -409,7 +464,7 @@ Los metadatos quedan registrados automáticamente en `results/job-<SLURM_JOB_ID>
 | **Modelo de GPU (`nvidia-smi`)** | *(Pendiente de corrida en clúster DIINF)* |
 | **Versión del Driver NVIDIA** | *(Pendiente de corrida en clúster DIINF)* |
 | **Versión de `nvcc --version`** | *(Pendiente de corrida en clúster DIINF)* |
-| **Flags de compilación (`NVCCFLAGS`)** | `-O3 -std=c++17 -Xcompiler -Wall -Xcompiler -Wextra` |
+| **Flags de compilación (`NVCCFLAGS`)** | `-O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra` |
 | **Archivos de salida generados** | `benchmark_results.dat`, `block_study.dat`, `cpu_gpu_error.dat`, `sobel_panel.png`, `performance_plots.png`, `cluster_run.log` |
 
 
