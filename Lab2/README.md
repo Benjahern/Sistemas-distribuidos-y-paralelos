@@ -453,18 +453,19 @@ scp -r <usuario_ssh>@xi.diinf.usach.cl:~/Sistemas-distribuidos-y-paralelos/Lab2/
 ```
 
 #### Registro de Ejecución Final en Clúster DIINF
-Los metadatos quedan registrados automáticamente en `results/job-<SLURM_JOB_ID>/cluster_run.log` (actualizar la siguiente tabla tras la corrida en el clúster):
+Los metadatos quedaron registrados automáticamente en `results/job-1326879/cluster_run.log`:
 
-| Campo exigido (Sección 7.1) | Valor registrado en `cluster_run.log` |
+| Campo exigido (Sección 7.1) | Valor registrado en `results/job-1326879/cluster_run.log` |
 | :--- | :--- |
-| **Comando Slurm ejecutado** | `sbatch benchmark-gpu.slurm` |
-| **Partición Slurm (`SLURM_JOB_PARTITION`)** | `GPU` *(confirmada con `sinfo` en `xi.diinf.usach.cl`)* |
-| **Job ID (`SLURM_JOB_ID`)** | *(Pendiente de corrida en clúster DIINF)* |
-| **Nodo asignado (`HOSTNAME`)** | *(Pendiente de corrida en clúster DIINF)* |
-| **Modelo de GPU (`nvidia-smi`)** | *(Pendiente de corrida en clúster DIINF)* |
-| **Versión del Driver NVIDIA** | *(Pendiente de corrida en clúster DIINF)* |
-| **Versión de `nvcc --version`** | *(Pendiente de corrida en clúster DIINF)* |
+| **Comando Slurm ejecutado** | `sbatch --reservation=gpu1 benchmark-gpu.slurm` |
+| **Partición Slurm (`SLURM_JOB_PARTITION`)** | `GPU` *(reserva `gpu1`, `xi.diinf.usach.cl`)* |
+| **Job ID (`SLURM_JOB_ID`)** | `1326879` |
+| **Nodo asignado (`HOSTNAME`)** | `xigpu02` (`CUDA_VISIBLE_DEVICES: 0`, `DATE_UTC: 2026-12-07 02:27:25 UTC`) |
+| **Modelo de GPU (`lspci` / Gres)** | `NVIDIA Corporation GA100GL [A30 PCIe]` (24 GB HBM2, Ampere `sm_80`) |
+| **Versión del Driver NVIDIA** | Kernel module `580.178.04` *(nota: `nvidia-smi` reportó mismatch NVML `580.196` sin afectar CUDA runtime)* |
+| **Versión de `nvcc --version`** | `Cuda compilation tools, release 12.1, V12.1.105` (`/usr/local/cuda/bin/nvcc`) |
 | **Flags de compilación (`NVCCFLAGS`)** | `-O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra` |
+| **Commit Git (`GIT_COMMIT`)** | `d4fd856ad4fb4f5d8adc3e0849dd24af26ee25ff` |
 | **Archivos de salida generados** | `benchmark_results.dat`, `block_study.dat`, `cpu_gpu_error.dat`, `sobel_panel.png`, `performance_plots.png`, `cluster_run.log` |
 
 
