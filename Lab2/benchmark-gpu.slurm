@@ -43,7 +43,11 @@ mkdir -p "$RESULTADOS"
     echo "NVCC_PATH: $(command -v nvcc || echo 'NOT FOUND')"
     echo "GPP_VERSION: $(g++ --version | head -n 1)"
     echo "--- NVIDIA-SMI ---"
-    nvidia-smi
+    nvidia-smi || {
+        echo "[WARN] nvidia-smi falló (posible mismatch de NVML); registrando driver del kernel y hardware:"
+        cat /proc/driver/nvidia/version 2>/dev/null || true
+        lspci 2>/dev/null | grep -i nvidia || true
+    }
     echo "--- NVCC VERSION ---"
     nvcc --version
     echo "NVCCFLAGS: ${NVCC_FLAGS}"
