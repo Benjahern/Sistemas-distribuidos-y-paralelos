@@ -53,7 +53,7 @@ public:
         return data_;
     }
 
-    void realease(){
+    void release(){
         if (data_ == nullptr){
             return;
         }
@@ -160,9 +160,9 @@ void Sobel::computeMagnitudeGpu() {
         cudaMemcpyDeviceToHost
     ));
 
-    deviceMagnitude.realease();
-    deviceGy.realease();
-    deviceGx.realease();
+    deviceMagnitude.release();
+    deviceGy.release();
+    deviceGx.release();
 
     mag_gpu_ = result;
 }

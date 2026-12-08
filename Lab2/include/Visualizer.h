@@ -16,9 +16,9 @@
  *   definido como `E(i,j) = |I_cpu(i,j) - I_gpu(i,j)|`.
  *
  * Nota sobre `benchmark_results.dat` y `block_study.dat`:
- * De acuerdo con la planificación del equipo, la generación y escritura de las tablas de tiempos
- * corresponde al **Rol 4** (`Benchmark.h/.cpp`). Los scripts de visualización del Rol 5
- * (`scripts/plot_results.py`) están listos para leer dichas tablas cuando el Rol 4 las produzca.
+ * La generación y escritura de las tablas de tiempos corresponde al **Rol 4** (`Benchmark.h/.cpp`),
+ * mientras que los scripts de visualización del Rol 5 (`scripts/plot_results.py`) consumen dichas
+ * tablas junto con `cpu_gpu_error.dat` y `panel_*.dat` para generar las figuras PNG.
  */
 class Visualizer {
 public:

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -151,6 +152,10 @@ Samples timeKernel(GpuPipeline& gpu, int repetitions) {
 
 Samples timeEndToEnd(GpuPipeline& gpu, const ImageBuffer& input, ImageBuffer& output,
                      int repetitions) {
+    gpu.copyInputs(input);
+    gpu.launch();
+    gpu.copyOutput(output);
+    synchronize(); // calentamiento fuera de la muestra
     Samples values;
     values.reserve(static_cast<std::size_t>(repetitions));
     for (int r = 0; r < repetitions; ++r) {
@@ -158,8 +163,8 @@ Samples timeEndToEnd(GpuPipeline& gpu, const ImageBuffer& input, ImageBuffer& ou
         const auto start = Clock::now();
         gpu.copyInputs(input);
         gpu.launch();
-        synchronize();
         gpu.copyOutput(output);
+        synchronize();
         values.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     }
     return values;
@@ -202,7 +207,13 @@ void DeviceBuffer::allocate(std::size_t bytes) {
 }
 void DeviceBuffer::reset() noexcept {
 #if defined(__CUDACC__)
-    if (ptr_ != nullptr) cudaFree(ptr_);
+    if (ptr_ != nullptr) {
+        const cudaError_t status = cudaFree(ptr_);
+        if (status != cudaSuccess) {
+            std::fprintf(stderr, "DeviceBuffer::reset: error en cudaFree: %s\n",
+                         cudaGetErrorString(status));
+        }
+    }
 #endif
     ptr_ = nullptr; bytes_ = 0;
 }

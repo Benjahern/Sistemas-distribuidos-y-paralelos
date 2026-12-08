@@ -32,14 +32,8 @@ private:
 
 /**
  * @file Benchmark.h
- * @brief Rol 4 (Host/Device y Benchmarks): Interfaz y contratos para medición de tiempos,
- *        transferencias H2D/D2H y estudio de geometrías de bloque.
- *
- * NOTA DE COORDINACIÓN DE EQUIPO (Rol 1 & 5):
- * Siguiendo el acuerdo del equipo, la implementación completa del barrido de benchmarks y la
- * generación de `benchmark_results.dat` y `block_study.dat` está a cargo del **Rol 4**.
- * Este archivo define únicamente el contrato obligatorio de la Sección 6.2 para permitir la
- * compilación e integración modular del proyecto sin invadir las responsabilidades del Rol 4.
+ * @brief Rol 4 (Host/Device y Benchmarks): Gestión RAII en device (`DeviceBuffer`),
+ *        medición de tiempos kernel-only y end-to-end, estudio de bloques 2D y exportación `.dat`.
  */
 class Benchmark {
 public:

@@ -61,7 +61,7 @@ public:
         return data_;
     }
 
-    void realease() {
+    void release() {
         if (data_ == nullptr) {
             return;
         }
@@ -317,9 +317,9 @@ float Metrics::sumMagnitude(
         cudaMemcpyDeviceToHost
     ));
 
-    deviceResult.realease();
-    devicePartial.realease();
-    deviceInput.realease();
+    deviceResult.release();
+    devicePartial.release();
+    deviceInput.release();
 
     return result;
 

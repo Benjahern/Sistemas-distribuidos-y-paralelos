@@ -86,5 +86,5 @@ plots:
 	$(PYTHON) scripts/plot_results.py --input "$(OUTPUT)"
 
 clean:
-	rm -rf "$(BUILD_DIR)"
+	rm -rf "$(BUILD_DIR)" scripts/__pycache__ tests/__pycache__
 

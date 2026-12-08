@@ -59,18 +59,16 @@ public:
         return data_;
     }
 
-    void realease() {
+    void release() {
         if (data_ == nullptr) {
             return;
         }
-    
 
-    float* previous = data_;
-    data_ = nullptr;
+        float* previous = data_;
+        data_ = nullptr;
 
-    CUDA_CHECK(cudaFree(previous));
-
-}
+        CUDA_CHECK(cudaFree(previous));
+    }
 
 private:
     float* data_ = nullptr;
@@ -241,10 +239,10 @@ void Convolution2D::convolveGpu(
         );
     }
 
-    // Validar que el lado del kernel pertenezca a los tamaños del laboratorio.
-    if (s != 3 && s != 5 && s != 7){
+    // Validar que el lado del kernel sea impar positivo (s = 2r + 1).
+    if (s <= 0 || s % 2 == 0) {
         throw std::invalid_argument(
-            "convolveGpu: s debe ser 3, 5 o 7"
+            "convolveGpu: s debe ser impar y positivo"
         );
     }
 
@@ -399,9 +397,9 @@ void Convolution2D::convolveGpu(
         cudaMemcpyDeviceToHost
     ));
 
-    deviceKernel.realease();
-    deviceOutput.realease();
-    deviceInput.realease();
+    deviceKernel.release();
+    deviceOutput.release();
+    deviceInput.release();
 
     output_gpu_ = result;
 

@@ -122,20 +122,26 @@ int main(int argc, char** argv) {
         sobel.computeGxGyCpu();
         sobel.computeMagnitudeCpu();
 
-        // 3. Exportar panel Sobel (Rol 5)
-        Visualizer::exportSobelPanelData(img, blur_cpu,
-                                         sobel.gxCpu(), sobel.gyCpu(), sobel.magnitudeCpu(),
-                                         output_dir);
-
-        // 4. Si hay GPU disponible, ejecutar también en GPU y generar cpu_gpu_error.dat real
+        // 3. Si hay GPU disponible, ejecutar también Blur y Sobel en GPU y generar cpu_gpu_error.dat real
         if (Convolution2D::isGpuAvailable()) {
             conv.convolveGpu(k_blur3.data(), 3, Convolution2D::VARIANT_SHARED);
+            sobel.computeGxGyGpu(Convolution2D::VARIANT_SHARED);
+            sobel.computeMagnitudeGpu();
+
+            Visualizer::exportSobelPanelData(img, conv.outputGpu(),
+                                             sobel.gxGpu(), sobel.gyGpu(), sobel.magnitudeGpu(),
+                                             output_dir);
             Visualizer::writeCpuGpuErrorDat(blur_cpu, conv.outputGpu(),
                                             output_dir + "/cpu_gpu_error.dat");
-            std::cout << "[Rol 5] Panel Sobel y cpu_gpu_error.dat (CPU vs GPU) exportados en '"
-                      << output_dir << "/'\n";
+
+            const float sobel_diff = Metrics::maxAbsDiffCpuGpu(sobel.magnitudeCpu(), sobel.magnitudeGpu());
+            std::cout << "[Rol 5] Panel Sobel (GPU) y cpu_gpu_error.dat (CPU vs GPU) exportados en '"
+                      << output_dir << "/' (maxAbsDiff Sobel G=" << sobel_diff << ")\n";
         } else {
-            // En entornos sin GPU física (CI host), exportar mapa de error contra la referencia
+            // En entornos sin GPU física (CI host), exportar panel CPU y mapa de error de referencia
+            Visualizer::exportSobelPanelData(img, blur_cpu,
+                                             sobel.gxCpu(), sobel.gyCpu(), sobel.magnitudeCpu(),
+                                             output_dir);
             Visualizer::writeCpuGpuErrorDat(blur_cpu, blur_cpu,
                                             output_dir + "/cpu_gpu_error.dat");
             std::cout << "[Rol 5] Panel Sobel y cpu_gpu_error.dat (modo CPU) exportados en '"

@@ -15,31 +15,36 @@ Siguiendo la misma estructura modular del `Lab1`, el directorio `Lab2/` se organ
 ```text
 Lab2/
 ├── include/
-│   ├── ImageBuffer.h       # Rol 1 (Implementado): Buffer 2D en host, PGM/.dat y generadores sintéticos
-│   ├── Convolution2D.h     # Roles 2 y 3 (Cabecera/Contrato): Interfaz unificada de convolución CPU y GPU
-│   ├── Sobel.h             # Roles 2 y 3 (Cabecera/Contrato): Operadores de Sobel Gx, Gy y magnitud G
-│   ├── Metrics.h           # Rol 3 (Cabecera/Contrato): Error máximo CPU-GPU y reducciones GPU
-│   ├── Benchmark.h         # Rol 4 (Cabecera/Contrato): Mediciones kernel-only y end-to-end
-│   └── Visualizer.h        # Rol 5 (Implementado): Exportación del panel Sobel y mapa cpu_gpu_error.dat
+│   ├── ImageBuffer.h       # Rol 1: Buffer 2D en host, PGM/.dat y generadores sintéticos
+│   ├── Convolution2D.h     # Roles 2 y 3: Interfaz unificada de convolución CPU y GPU
+│   ├── Sobel.h             # Roles 2 y 3: Operadores de Sobel Gx, Gy y magnitud G
+│   ├── Metrics.h           # Rol 3: Error máximo CPU-GPU y reducciones GPU
+│   ├── Benchmark.h         # Rol 4: RAII DeviceBuffer y mediciones kernel-only / end-to-end
+│   └── Visualizer.h        # Rol 5: Exportación del panel Sobel y mapa cpu_gpu_error.dat
 ├── src/
 │   ├── main.cpp            # Punto de entrada CLI (demo, benchmark, exportación de panel y errores)
-│   ├── ImageBuffer.cpp     # Rol 1 (Implementado completo)
-│   ├── Convolution2D.cpp   # Referencia serial CPU y delegación de sobrecargas (Rol 2)
-│   ├── Convolution2D.cu    # Kernels CUDA naive y shared + lanzador residente (Rol 3 y Rol 4)
-│   ├── Sobel.cpp           # Gradientes y magnitud CPU + delegación GPU (Rol 2 y Rol 3)
-│   ├── Sobel.cu            # Kernel CUDA map de magnitud G + lanzador residente (Rol 3 y Rol 4)
-│   ├── Metrics.cu          # Error máximo CPU-GPU y reducciones GPU shared/atomicAdd (Rol 3)
-│   ├── Benchmark.cpp       # Gestión RAII device, mediciones kernel-only/end-to-end y suite .dat (Rol 4)
-│   └── Visualizer.cpp      # Rol 5 (Implementado completo)
+│   ├── ImageBuffer.cpp     # Rol 1: Implementación completa de I/O y generadores sintéticos
+│   ├── Convolution2D.cpp   # Rol 2: Referencia serial CPU y delegación de sobrecargas GPU
+│   ├── Convolution2D.cu    # Roles 3 y 4: Kernels CUDA naive y shared + lanzador residente
+│   ├── Sobel.cpp           # Roles 2 y 3: Gradientes y magnitud CPU + delegación GPU
+│   ├── Sobel.cu            # Roles 3 y 4: Kernel CUDA map de magnitud G + lanzador residente
+│   ├── Metrics.cu          # Rol 3: Error máximo CPU-GPU y reducciones GPU shared/atomicAdd
+│   ├── Benchmark.cpp       # Rol 4: Gestión RAII device, mediciones kernel-only/end-to-end y suite .dat
+│   └── Visualizer.cpp      # Rol 5: Exportación de paneles Sobel y mapa de error absoluto
 ├── tests/
 │   ├── test_image_buffer.cpp     # Pruebas unitarias exhaustivas del Rol 1
-│   ├── test_pipeline_cpu_gpu.cpp # Los 6 tests obligatorios de la Sección 11 (Rol 5)
+│   ├── test_cpu_reference.cpp    # Pruebas unitarias de la referencia serial CPU (Rol 2)
+│   ├── test_cuda_kernels.cpp     # Pruebas de kernels CUDA, perímetro, Sobel y reducciones (Rol 3)
+│   ├── test_pipeline_cpu_gpu.cpp # Los 6 tests obligatorios de la Sección 11 + API Benchmark (Rol 5)
 │   └── test_outputs.py           # Test de integración de archivos .dat, .pgm y figuras .png
 ├── scripts/
 │   └── plot_results.py     # Generador de sobel_panel.png y performance_plots.png (Rol 5)
-├── data/                   # Directorio para imágenes reales PGM de entrada (ej. sample.pgm)
+├── data/
+│   └── sample.pgm          # Imagen real en escala de grises (512x512, P5) para el panel Sobel
+├── resultados/
+│   └── job-1326879/        # Resultados finales oficiales del clúster DIINF (xigpu02, NVIDIA A30)
 ├── Dockerfile              # Imagen CUDA con nvcc para compilación y tests en contenedor
-├── Makefile                # Sistema de compilación (all, test, demo, plots, clean)
+├── Makefile                # Sistema de compilación (all, test, test-cpu, demo, benchmark, plots, clean)
 └── benchmark-gpu.slurm     # Script sbatch para la partición GPU del clúster DIINF
 ```
 
@@ -51,18 +56,18 @@ En conformidad con la **Sección 3 del enunciado**, para un equipo de 4 integran
 
 | Rol | Integrante | Módulos / Archivos | Estado Actual y Responsabilidades |
 | :--- | :--- | :--- | :--- |
-| **1. Imagen y I/O** | Mateo Valle (Rol 1 + 5) | `include/ImageBuffer.h`, `src/ImageBuffer.cpp` | **Implementado completo.** Gestión del buffer host $(H \times W)$ en `float` (*row-major*), lectura/escritura PGM (`P2`/`P5`) y `.dat`, normalización a $[0, 1]$ y generación determinista con semilla fija para todos los tamaños ($8^2, 16^2, 32^2, 512^2, 1024^2, 2048^2, 4096^2$). |
-| **2. Convolución CPU** | Nicolás Sarabia | `include/Convolution2D.h`, `src/Convolution2D.cpp`, `include/Sobel.h`, `src/Sobel.cpp` | **Implementado y validado localmente en CPU.** Referencia serial pura en CPU para convolución 2D bajo política *Zero-padding*, cálculo de $G_x, G_y, G$ reutilizando `convolveCpu`. |
-| **3. Kernels CUDA** | Marco Ortiz S | `src/Convolution2D.cu`, `src/Sobel.cu`, `include/Metrics.h`, `src/Metrics.cu` | **Implementado en `rol3-lab2`; verificación CUDA pendiente en entorno con `nvcc` y GPU.** Kernels `naive` y `shared`, Sobel y reducciones. |
-| **4. Host/Device y Benchmarks** | Benjamín Hernandez | `include/Benchmark.h`, `src/Benchmark.cpp` | **Implementado; validación real CUDA pendiente.** Buffers RAII, ejecuciones residentes, mediciones, barrido, estadísticas y archivos `.dat`. |
-| **5. Calidad, CI y Visualización** | Mateo Valle (Rol 1 + 5) | `include/Visualizer.h`, `src/Visualizer.cpp`, `tests/`, `scripts/plot_results.py`, `Dockerfile`, `.github/workflows/` | **Implementado completo.** Suite de pruebas (`make test`), manejo de CI sin GPU física, contenedor Docker con CUDA, exportación de `cpu_gpu_error.dat` y generación de `sobel_panel.png` y `performance_plots.png`. |
+| **1. Imagen y I/O** | Mateo Valle (Rol 1 + 5) | `include/ImageBuffer.h`, `src/ImageBuffer.cpp` | **Implementado y validado.** Gestión del buffer host $(H \times W)$ en `float` (*row-major*), lectura/escritura PGM (`P2`/`P5`) y `.dat`, normalización a $[0, 1]$ y generación determinista con semilla fija para todos los tamaños ($8^2, 16^2, 32^2, 512^2, 1024^2, 2048^2, 4096^2$). |
+| **2. Convolución CPU** | Nicolás Sarabia | `include/Convolution2D.h`, `src/Convolution2D.cpp`, `include/Sobel.h`, `src/Sobel.cpp` | **Implementado y validado (CPU y clúster DIINF).** Referencia serial pura en CPU para convolución 2D bajo política *Zero-padding*, cálculo de $G_x, G_y, G$ reutilizando `convolveCpu`. |
+| **3. Kernels CUDA** | Marco Ortiz S | `src/Convolution2D.cu`, `src/Sobel.cu`, `include/Metrics.h`, `src/Metrics.cu` | **Implementado y validado en GPU (`xigpu02`, NVIDIA A30, Job `1326879`).** Kernels `naive` y `shared` (tile + halo), Sobel map y reducciones (`__shared__` 2 pasadas y `atomicAdd`). |
+| **4. Host/Device y Benchmarks** | Benjamín Hernandez | `include/Benchmark.h`, `src/Benchmark.cpp` | **Implementado y validado en GPU (`xigpu02`, NVIDIA A30, Job `1326879`).** Buffers RAII (`DeviceBuffer`), ejecuciones residentes, mediciones *kernel-only* y *end-to-end*, barrido de bloques, estadísticas y archivos `.dat`. |
+| **5. Calidad, CI y Visualización** | Mateo Valle (Rol 1 + 5) | `include/Visualizer.h`, `src/Visualizer.cpp`, `tests/`, `scripts/plot_results.py`, `Dockerfile`, `.github/workflows/` | **Implementado y validado (CI + clúster DIINF).** Suite de pruebas (`make test`), manejo de CI sin GPU física, contenedor Docker con CUDA, exportación de `cpu_gpu_error.dat` y generación de `sobel_panel.png` y `performance_plots.png`. |
 
 > **Nota sobre separación de interfaces entre Rol 1 y Rol 5:**
 > * `ImageBuffer` (Rol 1) **no conoce** nada sobre métricas de error CPU–GPU, paneles de Sobel ni scripts de graficado; únicamente administra memoria host $(H \times W)$, generadores sintéticos y serialización PGM/`.dat`.
-> * `Visualizer` y `tests/` (Rol 5) consumen la API pública de `ImageBuffer`, `Convolution2D`, `Sobel` y `Metrics` sin acceder a detalles internos de almacenamiento.
+> * `Visualizer` y `tests/` (Rol 5) consumen la API pública de `ImageBuffer`, `Convolution2D`, `Sobel`, `Metrics` y `Benchmark` sin acceder a detalles internos de almacenamiento.
 >
-> **Nota de coordinación con Roles 2, 3 y 4:**
-> * Las rutas CPU y la implementación CUDA se encuentran en el repositorio. El fallback CPU de CI no valida la compilación ni la ejecución CUDA; eso debe verificarse en un entorno con toolkit CUDA y GPU.
+> **Nota de validación integrada (Roles 1 a 5):**
+> * Todos los módulos CPU y CUDA están integrados y fueron compilados con `nvcc 12.1` y validados en hardware real en el nodo `xigpu02` (NVIDIA A30) del clúster DIINF durante el Job `1326879` (ver Sección 7.1 y `resultados/job-1326879/lab2-gpu-1326879.out`). En runners de CI sin GPU física se ejecutan las pruebas CPU + *smoke build* CUDA en Docker.
 
 ---
 
@@ -247,8 +252,21 @@ Con los operadores de Sobel $3 \times 3$ fijos:
 $$S_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix}, \qquad S_y = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix}$$
 
 ### 4.4. Tolerancia Numérica CPU vs. GPU
-* **Tolerancia absoluta en convolución y magnitud (`atol`):** $\text{atol} = 10^{-4}$ para imágenes en $[0, 1]$. Dado que el épsilon de máquina en `float` IEEE-754 (FP32) es $\epsilon \approx 1.19 \times 10^{-7}$ y una ventana de hasta $7 \times 7 = 49$ operaciones FMA acumula diferencias de redondeo del orden de $10^{-6}$, un umbral de $10^{-4}$ es estricto para detectar errores algorítmicos o de borde sin producir falsos positivos por asociatividad en punto flotante.
+* **Tolerancia absoluta en convolución y magnitud (`atol`):** $\text{atol} = 10^{-4}$ para imágenes en $[0, 1]$ (en la corrida final del Job `1326879` sobre `data/sample.pgm` de $512 \times 512$, el error absoluto máximo observado fue $1.79 \times 10^{-7}$). Dado que el épsilon de máquina en `float` IEEE-754 (FP32) es $\epsilon \approx 1.19 \times 10^{-7}$ y una ventana de hasta $7 \times 7 = 49$ operaciones FMA acumula diferencias de redondeo del orden de $10^{-6}$, un umbral de $10^{-4}$ es estricto para detectar errores algorítmicos o de borde sin producir falsos positivos por asociatividad en punto flotante.
 * **Tolerancia relativa en reducciones (`rtol`):** $\text{rtol} = 10^{-4}$ al comparar `sumMagnitude(0)` (reducción por árbol en `__shared__`) frente a `sumMagnitude(1)` (`atomicAdd`), ya que el orden no determinista de las sumas atómicas cambia la secuencia de redondeo FP32.
+
+### 4.5. Variante por Defecto, Escalas de Visualización y Casos de Prueba (Secciones 6.2, 10.1 y 11)
+* **Variante por defecto de `Convolution2D::convolveGpu(k, s)`:** delega en `VARIANT_SHARED` (`1`, memoria compartida con *tile* + halo) y geometría de bloque `dim3(16, 16)`. La sobrecarga `convolveGpu(k, s, variant)` delega igualmente en bloque `dim3(16, 16)`.
+* **Minimización de copias en benchmarks (`Benchmark.cpp`):** `GpuPipeline` mantiene los buffers `DeviceBuffer` (RAII) residentes en memoria de *device* para ejecutar el pipeline completo de Sobel con una única copia H2D de $I$, los 3 kernels (`convolve(S_x)`, `convolve(S_y)` y `magnitudeKernel`) y una única copia D2H de $G$.
+* **Escalas de visualización en `sobel_panel.png` (Sección 10.1.5):**
+  * **Original $I$ y Blur $s=3$:** mapa `gray` con rango fijo `[0, 1]`.
+  * **Gradientes $G_x$ y $G_y$:** mapa divergente `coolwarm` con rango simétrico $[-M, +M]$, donde $M = \max(\max |G_x|, \max |G_y|)$.
+  * **Magnitud $G$:** mapa `inferno` sobre $[0, \max G]$.
+  * **Mapa de error absoluto CPU–GPU:** mapa `magma` sobre $[0, \max |I_{\text{CPU}} - I_{\text{GPU}}|]$ (evaluado en Blur $s=3$).
+* **Casos exactos y umbrales verificados en `make test` (Sección 11):**
+  * **Impulso $5 \times 5$ con kernel $3 \times 3$:** impulso unitario `1.0f` en `(2, 2)` convolucionado con kernel asimétrico conocido (`{0.05..0.40}` en `test_pipeline_cpu_gpu.cpp` y `{1..9}` en `test_cpu_reference.cpp`); bajo *Zero-padding*, la salida en `[1..3] x [1..3]` coincide exactamente con el kernel sin reflejar y el centro `(2, 2)` coincide con el coeficiente central (`atol = 1e-4`).
+  * **Escalón vertical y horizontal ($8 \times 8$, transición en índice `4`):** sobre el borde vertical se exige $|G_x| > 3.5$ y $|G_y| < 10^{-4}$ (valor analítico exacto $G_x = -4.0$, $G_y = 0.0$); sobre el escalón horizontal lo inverso ($|G_y| > 3.5$ y $|G_x| < 10^{-4}$).
+  * **Test de perímetro:** matriz constante de unos (`6x6` en CPU y `17x33` / `16x16` en GPU) filtrada con Box $3 \times 3$: esquinas $= 4/9$, bordes $= 6/9$, interior $= 1.0$.
 
 ---
 
@@ -453,9 +471,9 @@ scp -r <usuario_ssh>@xi.diinf.usach.cl:~/Sistemas-distribuidos-y-paralelos/Lab2/
 ```
 
 #### Registro de Ejecución Final en Clúster DIINF
-Los metadatos quedaron registrados automáticamente en `results/job-1326879/cluster_run.log`:
+Los metadatos y salidas oficiales de la corrida final en el clúster DIINF se conservan versionados en `Lab2/resultados/job-1326879/` (y respaldados en `Lab2/resultados/`):
 
-| Campo exigido (Sección 7.1) | Valor registrado en `results/job-1326879/cluster_run.log` |
+| Campo exigido (Sección 7.1) | Valor registrado en `resultados/job-1326879/cluster_run.log` |
 | :--- | :--- |
 | **Comando Slurm ejecutado** | `sbatch --reservation=gpu1 benchmark-gpu.slurm` |
 | **Partición Slurm (`SLURM_JOB_PARTITION`)** | `GPU` *(reserva `gpu1`, `xi.diinf.usach.cl`)* |
@@ -466,7 +484,14 @@ Los metadatos quedaron registrados automáticamente en `results/job-1326879/clus
 | **Versión de `nvcc --version`** | `Cuda compilation tools, release 12.1, V12.1.105` (`/usr/local/cuda/bin/nvcc`) |
 | **Flags de compilación (`NVCCFLAGS`)** | `-O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra` |
 | **Commit Git (`GIT_COMMIT`)** | `d4fd856ad4fb4f5d8adc3e0849dd24af26ee25ff` |
-| **Archivos de salida generados** | `benchmark_results.dat`, `block_study.dat`, `cpu_gpu_error.dat`, `sobel_panel.png`, `performance_plots.png`, `cluster_run.log` |
+| **Archivos de salida generados** | `benchmark_results.dat`, `block_study.dat`, `cpu_gpu_error.dat`, `sobel_panel.png`, `performance_plots.png`, `cluster_run.log`, `lab2-gpu-1326879.out` |
+
+#### Empaquetado limpio para entrega (incluyendo configuración de CI)
+Para generar el archivo comprimido de entrega sin binarios temporales e incluyendo los workflows de GitHub Actions (`.github/workflows/*-lab2.yml`, Sección 14.3), ejecutar desde la raíz del repositorio:
+```bash
+make -C Lab2 clean
+tar -czf lab2_entrega.tar.gz Lab2 .github/workflows/build-lab2.yml .github/workflows/docker-lab2.yml
+```
 
 
 ## Referencia CPU del Rol 2
@@ -493,4 +518,4 @@ calculado a mano, perímetro, blur 3/5/7, kernels mayores que la imagen, identid
 desplazamiento direccional sobre ruido 8/16/32, signos de ambos escalones,
 magnitud, reutilización de objetos, imágenes vacías y argumentos inválidos.
 Estas pruebas no dependen del detector de stubs de la suite del Rol 5.
-La compilación CUDA y la equivalencia con device requieren validación posterior.
+La compilación CUDA con `nvcc` y la equivalencia numérica CPU–GPU fueron validadas en el nodo `xigpu02` (NVIDIA A30) durante el Job `1326879` (`max_abs_err = 1.79e-7 < 1e-4`).

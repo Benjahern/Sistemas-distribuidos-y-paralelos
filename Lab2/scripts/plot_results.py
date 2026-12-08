@@ -93,7 +93,7 @@ def plot_sobel_panel(directory: Path) -> Path:
 
     im5 = ax_err.imshow(err_map, cmap="magma")
     max_err = float(np.max(err_map))
-    ax_err.set_title(f"6. Mapa Error Abs. $|I_{{CPU}} - I_{{GPU}}|$ (máx={max_err:.2e})")
+    ax_err.set_title(f"6. Mapa Error Abs. CPU–GPU (Blur $s=3$, máx={max_err:.2e})")
     fig.colorbar(im5, ax=ax_err, fraction=0.046, pad=0.04)
 
     for ax in axes.flat:
@@ -153,25 +153,27 @@ def plot_performance(directory: Path) -> Path:
                 ls_k = "-" if variant == 1 else "--"
                 marker_k = "o" if variant == 1 else "^"
 
-                # Si hay múltiples pipelines, graficar Shared y Naive claramente etiquetados
+                # Graficar ambas variantes (Naive y Shared) tanto en Kernel-only como en End-to-End
                 ax_speedup.errorbar(
                     vdata[:, 0], vdata[:, 9], yerr=vdata[:, 10],
                     fmt=f"{marker_k}{ls_k}", color=pcolor, capsize=3,
-                    alpha=0.95 if variant == 1 else 0.65,
+                    alpha=0.95 if variant == 1 else 0.70,
                     label=f"{pname} - {vshort} (Kernel)"
                 )
-                if len(unique_pipes) == 1 or variant == 1:
-                    ax_speedup.errorbar(
-                        vdata[:, 0], vdata[:, 11], yerr=vdata[:, 12],
-                        fmt="s:", color=pcolor, capsize=3, alpha=0.8,
-                        label=f"{pname} - {vshort} (E2E)"
-                    )
+                marker_e2e = "s" if variant == 1 else "d"
+                ls_e2e = ":" if variant == 1 else "-."
+                ax_speedup.errorbar(
+                    vdata[:, 0], vdata[:, 11], yerr=vdata[:, 12],
+                    fmt=f"{marker_e2e}{ls_e2e}", color=pcolor, capsize=3,
+                    alpha=0.85 if variant == 1 else 0.60,
+                    label=f"{pname} - {vshort} (E2E)"
+                )
 
         ax_speedup.set_title("1. Speedup $S = T_{CPU}/T_{GPU}$ vs Tamaño")
         ax_speedup.set_xlabel("Lado de imagen $N$ ($N \\times N$)")
         ax_speedup.set_ylabel("Speedup $S$")
         ax_speedup.grid(True, alpha=0.3)
-        ax_speedup.legend(fontsize=7, ncol=1)
+        ax_speedup.legend(fontsize=6.2, ncol=2)
 
         # ---------------------------------------------------------------------
         # 2. Mejora Shared vs Naive: R = T_naive / T_shared (Sección 7.3)
@@ -243,26 +245,30 @@ def plot_performance(directory: Path) -> Path:
                 psub = bench[bench[:, 1] == pid]
                 pname = PIPELINES.get(pid, f"Pipe {pid}")
                 pcolor = PIPE_COLORS.get(pid, None)
-                # Graficar variante Shared (o la disponible) para comparar Amdahl claramente
-                variants_to_plot = [1] if (1 in psub[:, 2] and len(unique_pipes) > 1) else np.unique(psub[:, 2]).astype(int)
+                # Graficar ambas variantes disponibles (Naive y Shared) para comparar Amdahl
+                variants_to_plot = np.unique(psub[:, 2]).astype(int)
                 for variant in variants_to_plot:
                     vdata = psub[psub[:, 2] == variant]
                     vdata = vdata[np.argsort(vdata[:, 0])]
                     vname = "Shared" if variant == 1 else "Naive"
+                    fmt_meas = "o-" if variant == 1 else "^--"
+                    fmt_pred = "x:" if variant == 1 else "+-."
                     ax_amdahl.errorbar(
                         vdata[:, 0], vdata[:, 11], yerr=vdata[:, 12],
-                        fmt="o-", color=pcolor, capsize=3,
-                        label=f"$S_{{E2E}}$ medido ({pname}, {vname})"
+                        fmt=fmt_meas, color=pcolor, capsize=3,
+                        alpha=0.95 if variant == 1 else 0.70,
+                        label=f"$S_{{E2E}}$ ({pname}, {vname})"
                     )
                     ax_amdahl.plot(
-                        vdata[:, 0], vdata[:, 14], "x--", color=pcolor, alpha=0.8,
-                        label=f"$S_{{pred}}$ Amdahl ({pname}, {vname})"
+                        vdata[:, 0], vdata[:, 14], fmt_pred, color=pcolor,
+                        alpha=0.85 if variant == 1 else 0.60,
+                        label=f"$S_{{pred}}$ ({pname}, {vname})"
                     )
             ax_amdahl.set_title("5. Ley de Amdahl: $S_{pred}$ vs $S_{End-to-End}$ Medido")
             ax_amdahl.set_xlabel("Lado de imagen $N$")
             ax_amdahl.set_ylabel("Speedup")
             ax_amdahl.grid(True, alpha=0.3)
-            ax_amdahl.legend(fontsize=7)
+            ax_amdahl.legend(fontsize=6.0, ncol=2)
     else:
         for ax, title in (
             (ax_speedup, "1. Speedup $S$ (pendiente benchmark_results.dat)"),
@@ -306,7 +312,7 @@ def plot_performance(directory: Path) -> Path:
             ax_blocks.set_xticks(x_pos)
             ax_blocks.set_xticklabels(labels, fontsize=8)
 
-        ax_blocks.set_title(f"4. Tiempo vs Geometría de Bloque 2D ($N = {int(max_bsize)}$)")
+        ax_blocks.set_title(f"4. Tiempo vs Geometría de Bloque 2D — Blur $s=3$ ($N = {int(max_bsize)}$)")
         ax_blocks.set_xlabel("Geometría de bloque $(\\mathrm{blockDim.x}, \\mathrm{blockDim.y})$")
         ax_blocks.set_ylabel("Tiempo Kernel-only [ms]")
         ax_blocks.grid(True, axis="y", alpha=0.3)
@@ -323,7 +329,7 @@ def plot_performance(directory: Path) -> Path:
         max_e = float(np.max(flat_err))
         mean_e = float(np.mean(flat_err))
         ax_error.hist(flat_err, bins=25, color="darkorange", edgecolor="black", alpha=0.85)
-        ax_error.set_title(f"6. Distribución Error $|I_{{CPU}} - I_{{GPU}}|$ (máx={max_e:.2e})")
+        ax_error.set_title(f"6. Distribución Error CPU–GPU (Blur $s=3$, máx={max_e:.2e})")
         ax_error.set_xlabel(f"Error absoluto (media={mean_e:.2e})")
         ax_error.set_ylabel("Frecuencia (píxeles)")
         ax_error.grid(True, alpha=0.3)

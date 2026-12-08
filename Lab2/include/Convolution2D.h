@@ -25,7 +25,7 @@ struct dim3 {
  * - Política de borde única: **Zero-padding** (fuera de `[0, H) x [0, W)` se lee `0.0f`).
  * - Convolución espacial (ecuación 1 del enunciado):
  *   `Out(i, j) = sum_{u=-r}^{r} sum_{v=-r}^{r} k[(u + r)*s + (v + r)] * I_pad(i - u, j - v)`
- *   Las futuras variantes GPU naive y shared deben usar esta misma convención.
+ *   Tanto la referencia CPU serial como las variantes GPU naive y shared aplican esta convención.
  */
 class Convolution2D {
 public:

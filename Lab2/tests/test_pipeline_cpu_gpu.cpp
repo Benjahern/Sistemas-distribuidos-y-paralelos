@@ -1,3 +1,4 @@
+#include "Benchmark.h"
 #include "Convolution2D.h"
 #include "ImageBuffer.h"
 #include "Metrics.h"
@@ -8,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <iostream>
+#include <stdexcept>
 
 /**
  * @file test_pipeline_cpu_gpu.cpp
@@ -26,14 +28,13 @@
  * 6. Test de Perímetro (Borde): verificación explícita en `fila 0`, `fila H-1`, `columna 0` y
  *    `columna W-1` que falla si la política de borde Zero-padding o el halo están mal indexados.
  *
- * Detección de Stubs (Roles 2 y 3 pendientes) y Ausencia de GPU física en CI (Sección 11):
- * - Si los módulos de los Roles 2 y 3 aún están como stubs vacíos (a la espera de la integración
- *   de los compañeros de equipo), el test lo detecta automáticamente y reporta `[PENDING - Rol 2 / Rol 3 stub]`
- *   mientras valida al 100% los módulos de Rol 1 (`ImageBuffer`) y Rol 5 (`Visualizer`).
- * - Cuando los Roles 2 y 3 completen su implementación, las 6 pruebas algorítmicas se activan
- *   automáticamente sin modificar una sola línea de este archivo.
+ * Manejo de ausencia de GPU física en CI (Sección 11):
  * - Si `Convolution2D::isGpuAvailable()` retorna `false` en un runner de CI sin GPU física,
- *   las pruebas de device se reportan como `[SKIPPED - No GPU device available in CI]`.
+ *   las pruebas de device se reportan como `[SKIPPED - No GPU device available in CI]`
+ *   mientras se validan los módulos CPU (`ImageBuffer`, `Convolution2D::convolveCpu`, `Sobel` CPU,
+ *   validaciones de `Benchmark` y `Visualizer`).
+ * - En un nodo con GPU CUDA (como `xigpu02` en el clúster DIINF), se ejecutan los 6 tests
+ *   algorítmicos y las rutas obligatorias de `Benchmark` de la Sección 6.2.
  */
 namespace {
 
@@ -243,6 +244,50 @@ int main() {
         conv_border.convolveGpu(box3.data(), 3, Convolution2D::VARIANT_SHARED, dim3(8, 8));
         assert(Metrics::maxAbsDiffCpuGpu(conv_border.outputCpu(), conv_border.outputGpu()) < ATOL);
         std::cout << "[PASS] Test 6 (GPU): Halo y política de borde en GPU Shared verificados.\n";
+
+        // =====================================================================
+        // TEST DE BENCHMARK (Rol 4 - Sección 6.2): Rutas obligatorias en GPU
+        // =====================================================================
+        Benchmark bench;
+        const ImageBuffer img16 = ImageBuffer::createRandom(16, 16, 42u);
+        const std::vector<float> k3 = ImageBuffer::makeGaussianKernel(3);
+        bench.benchmarkKernelOnly(img16, k3.data(), 3, Convolution2D::VARIANT_SHARED, dim3(16, 16), 10);
+        bench.benchmarkEndToEnd(img16, k3.data(), 3, Convolution2D::VARIANT_NAIVE, dim3(16, 16), 10);
+        bench.compareCpuGpu(img16, k3.data(), 3, 10);
+        std::cout << "[PASS] Benchmark (Rol 4): benchmarkKernelOnly, benchmarkEndToEnd y compareCpuGpu verificados en GPU.\n";
+    }
+
+    // =========================================================================
+    // TEST DE VALIDACIÓN DE BENCHMARK EN HOST (Sección 6.2)
+    // =========================================================================
+    {
+        Benchmark bench;
+        const ImageBuffer img8 = ImageBuffer::createRandom(8, 8, 7u);
+        const std::vector<float> k3 = ImageBuffer::makeGaussianKernel(3);
+        bool rejected_reps = false;
+        try {
+            bench.benchmarkKernelOnly(img8, k3.data(), 3, Convolution2D::VARIANT_NAIVE, dim3(16, 16), 5);
+        } catch (const std::invalid_argument&) {
+            rejected_reps = true;
+        }
+        assert(rejected_reps);
+
+        bool rejected_variant = false;
+        try {
+            bench.benchmarkEndToEnd(img8, k3.data(), 3, 99, dim3(16, 16), 10);
+        } catch (const std::invalid_argument&) {
+            rejected_variant = true;
+        }
+        assert(rejected_variant);
+
+        bool rejected_kernel = false;
+        try {
+            bench.compareCpuGpu(img8, nullptr, 3, 10);
+        } catch (const std::invalid_argument&) {
+            rejected_kernel = true;
+        }
+        assert(rejected_kernel);
+        std::cout << "[PASS] Benchmark (Rol 4): Validación de argumentos en host verificada.\n";
     }
 
     // =========================================================================
