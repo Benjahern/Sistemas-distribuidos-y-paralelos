@@ -1,0 +1,24 @@
+=== METADATOS DE EJECUCIÓN EN CLÚSTER DIINF (SLURM) ===
+SLURM_JOB_ID: 1326879
+SLURM_JOB_PARTITION: GPU
+CUDA_VISIBLE_DEVICES: 0
+HOSTNAME: xigpu02
+DATE_UTC: lun 07 dic 2026 02:27:25 UTC
+GIT_COMMIT: d4fd856ad4fb4f5d8adc3e0849dd24af26ee25ff
+NVCC_PATH: /usr/local/cuda/bin/nvcc
+GPP_VERSION: g++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+--- NVIDIA-SMI ---
+Failed to initialize NVML: Driver/library version mismatch
+NVML library version: 580.196
+[WARN] nvidia-smi falló (posible mismatch de NVML); registrando driver del kernel y hardware:
+NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.178.04  Tue Jul  7 12:38:21 UTC 2026
+GCC version:  gcc version 11.4.0 (Ubuntu 11.4.0-1ubuntu1~22.04.3) 
+81:00.0 3D controller: NVIDIA Corporation GA100GL [A30 PCIe] (rev a1)
+c1:00.0 3D controller: NVIDIA Corporation GA100GL [A30 PCIe] (rev a1)
+--- NVCC VERSION ---
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2023 NVIDIA Corporation
+Built on Mon_Apr__3_17:16:06_PDT_2023
+Cuda compilation tools, release 12.1, V12.1.105
+Build cuda_12.1.r12.1/compiler.32688072_0
+NVCCFLAGS: -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra

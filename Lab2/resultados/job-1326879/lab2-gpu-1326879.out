@@ -1,0 +1,67 @@
+=== METADATOS DE EJECUCIÓN EN CLÚSTER DIINF (SLURM) ===
+SLURM_JOB_ID: 1326879
+SLURM_JOB_PARTITION: GPU
+CUDA_VISIBLE_DEVICES: 0
+HOSTNAME: xigpu02
+DATE_UTC: lun 07 dic 2026 02:27:25 UTC
+GIT_COMMIT: d4fd856ad4fb4f5d8adc3e0849dd24af26ee25ff
+NVCC_PATH: /usr/local/cuda/bin/nvcc
+GPP_VERSION: g++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+--- NVIDIA-SMI ---
+Failed to initialize NVML: Driver/library version mismatch
+NVML library version: 580.196
+[WARN] nvidia-smi falló (posible mismatch de NVML); registrando driver del kernel y hardware:
+NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.178.04  Tue Jul  7 12:38:21 UTC 2026
+GCC version:  gcc version 11.4.0 (Ubuntu 11.4.0-1ubuntu1~22.04.3) 
+81:00.0 3D controller: NVIDIA Corporation GA100GL [A30 PCIe] (rev a1)
+c1:00.0 3D controller: NVIDIA Corporation GA100GL [A30 PCIe] (rev a1)
+--- NVCC VERSION ---
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2023 NVIDIA Corporation
+Built on Mon_Apr__3_17:16:06_PDT_2023
+Cuda compilation tools, release 12.1, V12.1.105
+Build cuda_12.1.r12.1/compiler.32688072_0
+NVCCFLAGS: -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra
+rm -rf "build-job-1326879"
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c src/Benchmark.cpp -o build-job-1326879/Benchmark.o
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c src/Convolution2D.cpp -o build-job-1326879/Convolution2D.o
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c src/ImageBuffer.cpp -o build-job-1326879/ImageBuffer.o
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c src/Sobel.cpp -o build-job-1326879/Sobel.o
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c src/Visualizer.cpp -o build-job-1326879/Visualizer.o
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c src/main.cpp -o build-job-1326879/main.o
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -c src/Convolution2D.cu -o build-job-1326879/Convolution2D_cu.o
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -c src/Metrics.cu -o build-job-1326879/Metrics_cu.o
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -c src/Sobel.cu -o build-job-1326879/Sobel_cu.o
+nvcc -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra build-job-1326879/Benchmark.o build-job-1326879/Convolution2D.o build-job-1326879/ImageBuffer.o build-job-1326879/Sobel.o build-job-1326879/Visualizer.o build-job-1326879/main.o build-job-1326879/Convolution2D_cu.o build-job-1326879/Metrics_cu.o build-job-1326879/Sobel_cu.o -o build-job-1326879/image_cuda
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c tests/test_image_buffer.cpp -o build-job-1326879/tests/test_image_buffer.o
+nvcc -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra build-job-1326879/tests/test_image_buffer.o build-job-1326879/ImageBuffer.o -o build-job-1326879/test_image_buffer
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c tests/test_cpu_reference.cpp -o build-job-1326879/tests/test_cpu_reference.o
+nvcc -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra build-job-1326879/tests/test_cpu_reference.o build-job-1326879/ImageBuffer.o build-job-1326879/Convolution2D.o build-job-1326879/Sobel.o build-job-1326879/Convolution2D_cu.o build-job-1326879/Sobel_cu.o -o build-job-1326879/test_cpu_reference
+"/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/build-job-1326879/test_image_buffer"
+[PASS] test_image_buffer (Rol 1): Todas las pruebas pasaron correctamente.
+"/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/build-job-1326879/test_cpu_reference"
+[PASS] Rol 2: impulso, rectangulo, blur 3/5/7, bordes, signos Sobel, magnitud y validacion.
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c tests/test_cuda_kernels.cpp -o build-job-1326879/tests/test_cuda_kernels.o
+nvcc -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra build-job-1326879/tests/test_cuda_kernels.o build-job-1326879/ImageBuffer.o build-job-1326879/Convolution2D.o build-job-1326879/Convolution2D_cu.o build-job-1326879/Sobel.o build-job-1326879/Sobel_cu.o build-job-1326879/Metrics_cu.o -o build-job-1326879/test_cuda_kernels
+nvcc -Iinclude -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra -x cu -c tests/test_pipeline_cpu_gpu.cpp -o build-job-1326879/tests/test_pipeline_cpu_gpu.o
+nvcc -O3 -std=c++17 -arch=sm_80 -Xcompiler -Wall -Xcompiler -Wextra build-job-1326879/tests/test_pipeline_cpu_gpu.o build-job-1326879/Benchmark.o build-job-1326879/Convolution2D.o build-job-1326879/ImageBuffer.o build-job-1326879/Sobel.o build-job-1326879/Visualizer.o build-job-1326879/Convolution2D_cu.o build-job-1326879/Metrics_cu.o build-job-1326879/Sobel_cu.o -o build-job-1326879/test_pipeline_cpu_gpu
+"/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/build-job-1326879/test_cuda_kernels"
+[PASS] Rol 3: metricas, convolucion naive/shared, perimetro, lanzamientos, Sobel y reducciones CUDA.
+"/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/build-job-1326879/test_pipeline_cpu_gpu"
+[PASS] Test 1: Impulso 5x5 con kernel 3x3 verificado.
+[PASS] Test 2: Escalón vertical (|Gx| > |Gy|) y horizontal (|Gy| > |Gx|) verificados.
+[PASS] Test 4 (CPU): Magnitud de Sobel G = sqrt(Gx^2 + Gy^2) verificada.
+[PASS] Test 6 (CPU): Test de perímetro (Zero-padding en filas/columnas de borde) verificado.
+[PASS] Test 3 (GPU): Equivalencia CPU vs GPU Naive y Shared en 8x8, 16x16 y 32x32 verificada.
+[PASS] Test 4 y 5 (GPU): Magnitud Sobel GPU y Reducción Shared vs AtomicAdd verificadas.
+[PASS] Test 6 (GPU): Halo y política de borde en GPU Shared verificados.
+[PASS] Visualizer (Rol 5): Exportación y lectura de cpu_gpu_error.dat verificada.
+[PASS] test_pipeline_cpu_gpu (Rol 5): Suite finalizada con éxito.
+LAB2_EXECUTABLE="/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/build-job-1326879/image_cuda" LAB2_TEST_DIR="/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/build-job-1326879" python3 tests/test_outputs.py
+"/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/build-job-1326879/image_cuda" demo --output "/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/results/job-1326879"
+[Rol 1] Imagen PGM por defecto cargada desde 'data/sample.pgm' (512x512)
+[Rol 5] Panel Sobel y cpu_gpu_error.dat (CPU vs GPU) exportados en '/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/results/job-1326879/'
+"/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/build-job-1326879/image_cuda" benchmark --output "/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/results/job-1326879" --repetitions "10"
+python3 scripts/plot_results.py --input "/home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/results/job-1326879"
+[Rol 5] Figura generada: /home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/results/job-1326879/sobel_panel.png
+[Rol 5] Figura generada: /home/ceph/mvalle/Sistemas-distribuidos-y-paralelos/Lab2/results/job-1326879/performance_plots.png
